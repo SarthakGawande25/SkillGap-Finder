@@ -2,6 +2,8 @@
 
 A client-side resume & role readiness analyzer built with **React**, **Vite**, **Tailwind CSS**, **Lucide React**, **Recharts**, and **PDF.js**. Everything runs locally in the browser with `localStorage` persistence—zero backend setup, API keys, or CORS errors.
 
+**Live App:** https://skillgap-radar-699784577448.asia-south1.run.app
+
 ## Features
 
 - **Resume Upload & Skill Extraction (`Analyze`)**
@@ -35,17 +37,18 @@ npm install
 npm run dev
 ```
 
-Build and lint:
+Build, lint, and run production static server:
 
 ```bash
 npm run lint
 npm run build
-npm run preview
+npm start
 ```
 
 ## Project Structure
 
 ```text
+server.mjs                   # Zero-dependency Node.js static server (Cloud Run / production)
 src/
 ├── data/roles.js            # Role taxonomy, skill library, synonyms, resources & sample resume
 ├── utils/analyzer.js        # PDF/text extraction, skill matcher, scoring & report generator
