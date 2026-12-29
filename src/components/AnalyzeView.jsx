@@ -2,7 +2,6 @@ import { useMemo, useRef, useState } from 'react';
 import {
   UploadCloud,
   FileText,
-  Sparkles,
   CheckCircle2,
   AlertTriangle,
   Clock,
@@ -12,6 +11,7 @@ import {
   Briefcase,
   ClipboardList,
   Loader2,
+  Database,
 } from 'lucide-react';
 import {
   extractTextFromFile,
@@ -31,7 +31,6 @@ export default function AnalyzeView({
   onResumeChange,
   onJdChange,
   onRunAnalysis,
-  onLoadSample,
 }) {
   const fileInputRef = useRef(null);
   const [mode, setMode] = useState(activeRole.isCustom ? 'custom' : 'preset');
@@ -60,15 +59,12 @@ export default function AnalyzeView({
     return roles.find((r) => r.id === selectedRoleId) || roles[0];
   }, [mode, jdText, jdTitle, customRole, roles, selectedRoleId]);
 
+  const hasInputResume = resumeText.trim().length >= 20;
+
   const previewMetrics = useMemo(() => {
     const base = analyzeResumeForRole(resumeText, candidateRole);
     return computeReadinessMetrics(base, {});
   }, [resumeText, candidateRole]);
-
-  const wordCount = useMemo(() => {
-    const trimmed = resumeText.trim();
-    return trimmed ? trimmed.split(/\s+/).length : 0;
-  }, [resumeText]);
 
   const handleFileProcess = async (file) => {
     if (!file) return;
@@ -105,7 +101,7 @@ export default function AnalyzeView({
   const handleSaveScan = () => {
     setParseError('');
     if (resumeText.trim().length < 25) {
-      setParseError('Please upload a resume, paste your text, or click "Load Sample Resume" first.');
+      setParseError('Please upload a PDF/TXT resume or paste your resume text first.');
       return;
     }
     if (mode === 'custom' && candidateRole.skills.length === 0) {
@@ -135,29 +131,19 @@ export default function AnalyzeView({
             Analyze Resume
           </h1>
           <p className="mt-1 text-sm text-[#58695E]">
-            Everything runs 100% in your browser — your resume never leaves this device.
+            Upload or paste a real resume to compare against any learning track or custom job description.
           </p>
         </div>
 
-        <button
-          id="analyze-load-sample"
-          type="button"
-          onClick={() => {
-            setParseError('');
-            setParseNotice('Loaded sample CS student resume (Aarav Sharma).');
-            onLoadSample({ stayOnPage: true });
-          }}
-          className="inline-flex h-9.5 items-center gap-1.5 self-start rounded-xl border border-[#C6D8CB] bg-[#EAF2EC] px-4 text-[13px] font-semibold text-[#2E573B] transition-colors hover:bg-[#DCEAE0] sm:self-auto"
-        >
-          <Sparkles className="h-4 w-4 text-[#4A7C59]" />
-          Load Sample Resume
-        </button>
+        <div className="inline-flex items-center gap-1.5 self-start rounded-full border border-[#CFE0D4] bg-white/90 px-3 py-1.5 text-xs font-medium text-[#355E42] sm:self-auto">
+          <Database className="h-3.5 w-3.5 text-[#4A7C59]" />
+          No pre-loaded sample data
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left column: Input & Role Selector */}
+        {/* Left column */}
         <div className="space-y-6 lg:col-span-7">
-          {/* Resume Upload Card */}
           <section className="editorial-card p-6">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-base font-semibold text-[#1A241D]">
@@ -179,7 +165,6 @@ export default function AnalyzeView({
               )}
             </div>
 
-            {/* Drag and Drop Zone */}
             <div
               onDragOver={(e) => {
                 e.preventDefault();
@@ -247,7 +232,6 @@ export default function AnalyzeView({
               </div>
             )}
 
-            {/* Direct Paste Textarea */}
             <div className="mt-4">
               <div className="mb-1.5 flex items-center justify-between">
                 <label
@@ -257,9 +241,9 @@ export default function AnalyzeView({
                   <FileText className="h-3.5 w-3.5 text-[#4A7C59]" />
                   Or paste resume text directly
                 </label>
-                <span className="text-[11px] text-[#7A8A7F] tabular-nums">
-                  {wordCount} words{resumeMeta?.fileName ? ` · ${resumeMeta.fileName}` : ''}
-                </span>
+                {resumeMeta?.fileName && (
+                  <span className="text-[11px] text-[#7A8A7F]">{resumeMeta.fileName}</span>
+                )}
               </div>
               <textarea
                 id="resume-textarea"
@@ -273,17 +257,16 @@ export default function AnalyzeView({
                     updatedAt: new Date().toISOString(),
                   });
                 }}
-                placeholder="Paste your skills, coursework, experience, and project bullet points here..."
+                placeholder="Paste your skills, coursework, experience, and project descriptions here..."
                 className="w-full resize-y rounded-xl border border-[#D8E1D8] bg-white px-3.5 py-3 text-[13px] leading-relaxed text-[#1A241D] placeholder:text-[#96A39A] focus:border-[#4A7C59]"
               />
             </div>
           </section>
 
-          {/* Target Role or Custom JD Card */}
           <section className="editorial-card p-6">
             <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
               <h2 className="text-base font-semibold text-[#1A241D]">
-                2. Choose Target Role
+                2. Choose Target Learning Track
               </h2>
               <div className="inline-flex rounded-xl bg-[#F2F6F2] p-1">
                 <button
@@ -297,7 +280,7 @@ export default function AnalyzeView({
                   }`}
                 >
                   <Briefcase className="h-3.5 w-3.5 text-[#4A7C59]" />
-                  8 Built-In Roles
+                  Built-In Tracks
                 </button>
                 <button
                   id="mode-custom-jd"
@@ -343,8 +326,8 @@ export default function AnalyzeView({
                       <span className="mt-1 line-clamp-2 text-[12px] leading-snug text-[#5D6E62]">
                         {role.summary}
                       </span>
-                      <span className="mt-2 text-[11px] font-medium text-[#6C7E71] tabular-nums">
-                        {role.skills.length} skills · {role.avgPrepWeeks}
+                      <span className="mt-2 text-[11px] font-medium text-[#6C7E71]">
+                        {role.skills.length} curriculum skills
                       </span>
                     </button>
                   );
@@ -364,7 +347,7 @@ export default function AnalyzeView({
                     type="text"
                     value={jdTitle}
                     onChange={(e) => onJdChange(jdText, e.target.value)}
-                    placeholder="e.g., Platform Engineering Intern @ Acme"
+                    placeholder="e.g., Software Engineering Intern"
                     className="h-10 w-full rounded-xl border border-[#D8E1D8] bg-white px-3 text-[13px] text-[#1A241D] placeholder:text-[#96A39A]"
                   />
                 </div>
@@ -380,17 +363,10 @@ export default function AnalyzeView({
                     rows={7}
                     value={jdText}
                     onChange={(e) => onJdChange(e.target.value, jdTitle)}
-                    placeholder="Paste requirements like: Proficient in Python, SQL, Docker, Kubernetes, PostgreSQL, REST APIs, Git, CI/CD, and experience with AWS or Linux..."
+                    placeholder="Paste job requirements to extract technical skills dynamically..."
                     className="w-full resize-y rounded-xl border border-[#D8E1D8] bg-white px-3.5 py-3 text-[13px] leading-relaxed text-[#1A241D] placeholder:text-[#96A39A]"
                   />
                 </div>
-                <p className="text-xs text-[#68786D] tabular-nums">
-                  Detected{' '}
-                  <span className="font-semibold text-[#335B40]">
-                    {candidateRole.skills.length}
-                  </span>{' '}
-                  technical skills automatically from your description.
-                </p>
               </div>
             )}
           </section>
@@ -410,44 +386,49 @@ export default function AnalyzeView({
               </div>
               <div className="rounded-xl bg-[#EAF2EC] px-3 py-1.5 text-right">
                 <span className="block text-xl font-bold leading-none text-[#2F5B3D] tabular-nums">
-                  {previewMetrics.score}%
+                  {hasInputResume ? `${previewMetrics.score}%` : '—'}
                 </span>
                 <span className="mt-0.5 block text-[10px] font-medium text-[#4D7258]">
-                  est. fit
+                  {hasInputResume ? 'est. fit' : 'pending'}
                 </span>
               </div>
             </div>
 
-            {/* Summary counts */}
-            <div className="mt-4 grid grid-cols-3 gap-2.5 text-center">
-              <div className="rounded-xl border border-[#D4E4D8] bg-[#EAF2EC]/60 py-2.5">
-                <div className="text-lg font-semibold text-[#2E573B] tabular-nums">
-                  {matchedSkills.length}
-                </div>
-                <div className="text-[11px] font-medium text-[#4C7057]">Matched</div>
-              </div>
-              <div className="rounded-xl border border-[#EFE0BF] bg-[#FBF4E6]/70 py-2.5">
-                <div className="text-lg font-semibold text-[#8A5B14] tabular-nums">
-                  {partialSkills.length}
-                </div>
-                <div className="text-[11px] font-medium text-[#9A6E26]">Partial</div>
-              </div>
-              <div className="rounded-xl border border-[#F0CFC8] bg-[#FBECE9]/70 py-2.5">
-                <div className="text-lg font-semibold text-[#9D3B2A] tabular-nums">
-                  {missingSkills.length}
-                </div>
-                <div className="text-[11px] font-medium text-[#A95344]">Missing</div>
-              </div>
-            </div>
-
-            {/* Extracted chips */}
-            <div className="mt-5 max-h-[380px] space-y-4 overflow-y-auto pr-1">
-              {candidateRole.skills.length === 0 ? (
-                <p className="rounded-xl bg-[#F8FAF8] p-4 text-center text-xs text-[#6B7B70]">
-                  Paste a job description containing technical skills to preview matches.
+            {!hasInputResume ? (
+              <div className="mt-5 rounded-xl border border-dashed border-[#D3DFD4] bg-[#F8FAF8] px-5 py-9 text-center">
+                <FileText className="mx-auto h-7 w-7 text-[#7B9783]" />
+                <p className="mt-2.5 text-sm font-medium text-[#2A3B2F]">
+                  Waiting for resume input
                 </p>
-              ) : (
-                <>
+                <p className="mt-1 text-xs leading-relaxed text-[#66766B]">
+                  Upload a PDF/TXT file or paste text to preview matched, partial, and
+                  missing skills against {candidateRole.title}.
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="mt-4 grid grid-cols-3 gap-2.5 text-center">
+                  <div className="rounded-xl border border-[#D4E4D8] bg-[#EAF2EC]/60 py-2.5">
+                    <div className="text-lg font-semibold text-[#2E573B] tabular-nums">
+                      {matchedSkills.length}
+                    </div>
+                    <div className="text-[11px] font-medium text-[#4C7057]">Matched</div>
+                  </div>
+                  <div className="rounded-xl border border-[#EFE0BF] bg-[#FBF4E6]/70 py-2.5">
+                    <div className="text-lg font-semibold text-[#8A5B14] tabular-nums">
+                      {partialSkills.length}
+                    </div>
+                    <div className="text-[11px] font-medium text-[#9A6E26]">Partial</div>
+                  </div>
+                  <div className="rounded-xl border border-[#F0CFC8] bg-[#FBECE9]/70 py-2.5">
+                    <div className="text-lg font-semibold text-[#9D3B2A] tabular-nums">
+                      {missingSkills.length}
+                    </div>
+                    <div className="text-[11px] font-medium text-[#A95344]">To Learn</div>
+                  </div>
+                </div>
+
+                <div className="mt-5 max-h-[360px] space-y-4 overflow-y-auto pr-1">
                   <div>
                     <h3 className="flex items-center gap-1.5 text-xs font-semibold text-[#2E573B]">
                       <CheckCircle2 className="h-3.5 w-3.5" />
@@ -493,11 +474,11 @@ export default function AnalyzeView({
                   <div>
                     <h3 className="flex items-center gap-1.5 text-xs font-semibold text-[#9D3B2A]">
                       <AlertCircle className="h-3.5 w-3.5" />
-                      Missing Gaps ({missingSkills.length})
+                      To Learn ({missingSkills.length})
                     </h3>
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {missingSkills.length === 0 ? (
-                        <span className="text-xs text-[#3C694A]">Zero gaps detected!</span>
+                        <span className="text-xs text-[#3C694A]">All skills matched!</span>
                       ) : (
                         missingSkills.map((s) => (
                           <span
@@ -510,9 +491,9 @@ export default function AnalyzeView({
                       )}
                     </div>
                   </div>
-                </>
-              )}
-            </div>
+                </div>
+              </>
+            )}
 
             <button
               id="analyze-save-scan"
@@ -524,7 +505,11 @@ export default function AnalyzeView({
               <ArrowRight className="h-4 w-4" />
             </button>
             <p className="mt-2 text-center text-[11px] text-[#7A8A7F]">
-              Saves a timestamped snapshot to your Progress history in localStorage.
+              Persisted via the storage adapter{' '}
+              <code className="rounded bg-[#F2F6F2] px-1 py-0.5 text-[10.5px] text-[#355E42]">
+                src/utils/storageAdapter.js
+              </code>
+              .
             </p>
           </div>
         </aside>

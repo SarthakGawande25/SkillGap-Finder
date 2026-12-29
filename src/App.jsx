@@ -1,82 +1,27 @@
 import { useEffect, useMemo, useState } from 'react';
+import { ExternalLink } from 'lucide-react';
 import Navbar from './components/Navbar';
 import RadarView from './components/RadarView';
 import AnalyzeView from './components/AnalyzeView';
 import RoadmapView from './components/RoadmapView';
+import ResourcesView from './components/ResourcesView';
 import ProgressView from './components/ProgressView';
-import { JOB_ROLES, SAMPLE_RESUME } from './data/roles';
+import { JOB_ROLES, EDUCATIONAL_PLATFORMS } from './data/roles';
 import {
   analyzeResumeForRole,
   computeReadinessMetrics,
   generateRoadmapPhases,
 } from './utils/analyzer';
+import { loadPersistedState, savePersistedState } from './utils/storageAdapter';
+import studyWorkspaceBg from './assets/study-workspace-bg.jpg';
 
-const STORAGE_KEY = 'skillgap_radar_state_v1';
-
-function buildInitialState() {
-  const defaultRole = JOB_ROLES.find((r) => r.id === 'fullstack-developer') || JOB_ROLES[0];
-  const baseResults = analyzeResumeForRole(SAMPLE_RESUME, defaultRole);
-  const metrics = computeReadinessMetrics(baseResults, {});
-
-  return {
-    activeView: 'dashboard',
-    activeRoleId: defaultRole.id,
-    customRole: null,
-    resumeText: SAMPLE_RESUME,
-    resumeMeta: {
-      fileName: 'Sample_Resume_Aarav.txt',
-      source: 'Sample Resume',
-      updatedAt: new Date().toISOString(),
-    },
-    jdText: '',
-    jdTitle: '',
-    // Per-role user status overrides: { [roleId]: { [skillId]: 'matched'|'partial'|'missing' } }
-    overridesByRole: {},
-    // Personal notes per skill: { [skillId]: string }
-    notes: {},
-    history: [
-      {
-        id: 'scan-seed-1',
-        timestamp: new Date().toISOString(),
-        roleId: defaultRole.id,
-        roleTitle: defaultRole.title,
-        isCustom: false,
-        source: 'Sample Resume',
-        score: metrics.score,
-        counts: metrics.counts,
-      },
-    ],
-    activityLog: [],
-  };
-}
-
-function loadPersistedState() {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return buildInitialState();
-    const parsed = JSON.parse(raw);
-    return {
-      ...buildInitialState(),
-      ...parsed,
-      overridesByRole: parsed.overridesByRole || {},
-      notes: parsed.notes || {},
-      history: Array.isArray(parsed.history) ? parsed.history : [],
-      activityLog: Array.isArray(parsed.activityLog) ? parsed.activityLog : [],
-    };
-  } catch {
-    return buildInitialState();
-  }
-}
+const DEFAULT_ROLE_ID = 'fullstack-developer';
 
 export default function App() {
-  const [state, setState] = useState(loadPersistedState);
+  const [state, setState] = useState(() => loadPersistedState(DEFAULT_ROLE_ID));
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // Ignore storage quota issues silently in private browsing modes
-    }
+    savePersistedState(state);
   }, [state]);
 
   const activeRole = useMemo(() => {
@@ -107,6 +52,7 @@ export default function App() {
   );
 
   const hasResume = state.resumeText.trim().length >= 20;
+  const hasData = hasResume || Object.keys(currentOverrides).length > 0;
 
   const navigate = (viewId) => {
     setState((prev) => ({ ...prev, activeView: viewId }));
@@ -131,46 +77,6 @@ export default function App() {
       jdText,
       jdTitle,
     }));
-  };
-
-  const handleLoadSample = (options = {}) => {
-    const stayOnPage = Boolean(options?.stayOnPage);
-    const meta = {
-      fileName: 'Sample_Resume_Aarav.txt',
-      source: 'Sample Resume',
-      updatedAt: new Date().toISOString(),
-    };
-
-    setState((prev) => {
-      const targetRole =
-        prev.activeRoleId === 'custom-jd' && prev.customRole
-          ? prev.customRole
-          : JOB_ROLES.find((r) => r.id === prev.activeRoleId) || JOB_ROLES[0];
-      const base = analyzeResumeForRole(SAMPLE_RESUME, targetRole);
-      const nextMetrics = computeReadinessMetrics(base, prev.overridesByRole[targetRole.id] || {});
-      const shouldAddScan = !stayOnPage || prev.resumeText.trim().length < 20;
-
-      return {
-        ...prev,
-        resumeText: SAMPLE_RESUME,
-        resumeMeta: meta,
-        history: shouldAddScan
-          ? [
-              ...prev.history,
-              {
-                id: `scan-${Date.now()}`,
-                timestamp: new Date().toISOString(),
-                roleId: targetRole.id,
-                roleTitle: targetRole.title,
-                isCustom: Boolean(targetRole.isCustom),
-                source: 'Sample Resume',
-                score: nextMetrics.score,
-                counts: nextMetrics.counts,
-              },
-            ]
-          : prev.history,
-      };
-    });
   };
 
   const handleRunAnalysis = ({ role, text, sourceLabel, fileName }) => {
@@ -223,7 +129,7 @@ export default function App() {
       const labelMap = {
         matched: `Marked "${skillName}" as Learned`,
         partial: `Marked "${skillName}" In Progress`,
-        missing: `Reset "${skillName}" to Missing`,
+        missing: `Reset "${skillName}" to To Learn`,
       };
 
       const logEntry = {
@@ -278,7 +184,8 @@ export default function App() {
   const handleActivateRoleFromHistory = (snapshot) => {
     setState((prev) => ({
       ...prev,
-      activeRoleId: snapshot.isCustom && snapshot.customRoleSnapshot ? 'custom-jd' : snapshot.roleId,
+      activeRoleId:
+        snapshot.isCustom && snapshot.customRoleSnapshot ? 'custom-jd' : snapshot.roleId,
       customRole:
         snapshot.isCustom && snapshot.customRoleSnapshot
           ? snapshot.customRoleSnapshot
@@ -297,80 +204,125 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAF8] text-[#1A241D]">
-      <Navbar
-        activeView={state.activeView}
-        onNavigate={navigate}
-        activeRole={activeRole}
-        readinessScore={metrics.score}
-        hasResume={hasResume}
-      />
+    <div className="relative min-h-screen bg-[#F8FAF8] text-[#1A241D]">
+      {/* Subtle fixed educational background photo with airy sage-white wash */}
+      <div
+        aria-hidden="true"
+        className="no-print pointer-events-none fixed inset-0 z-0 overflow-hidden"
+      >
+        <img
+          src={studyWorkspaceBg}
+          alt=""
+          className="h-full w-full object-cover object-center opacity-50"
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(248,250,248,0.82) 0%, rgba(248,250,248,0.78) 50%, rgba(240,246,241,0.86) 100%)',
+          }}
+        />
+      </div>
 
-      <main className="pb-14">
-        {state.activeView === 'dashboard' && (
-          <RadarView
-            roles={JOB_ROLES}
-            activeRole={activeRole}
-            customRole={state.customRole}
-            onSelectRole={handleSelectRole}
-            metrics={metrics}
-            hasResume={hasResume}
-            onNavigate={navigate}
-            onSetSkillStatus={handleSetSkillStatus}
-            onResetOverrides={handleResetOverrides}
-            onLoadSample={handleLoadSample}
-          />
-        )}
+      <div className="relative z-10 flex min-h-screen flex-col">
+        <Navbar
+          activeView={state.activeView}
+          onNavigate={navigate}
+          activeRole={activeRole}
+          readinessScore={metrics.score}
+          hasResume={hasData}
+        />
 
-        {state.activeView === 'analyze' && (
-          <AnalyzeView
-            roles={JOB_ROLES}
-            activeRole={activeRole}
-            customRole={state.customRole}
-            resumeText={state.resumeText}
-            resumeMeta={state.resumeMeta}
-            jdText={state.jdText}
-            jdTitle={state.jdTitle}
-            onResumeChange={handleResumeChange}
-            onJdChange={handleJdChange}
-            onRunAnalysis={handleRunAnalysis}
-            onLoadSample={handleLoadSample}
-          />
-        )}
+        <main className="flex-1 pb-14">
+          {state.activeView === 'dashboard' && (
+            <RadarView
+              roles={JOB_ROLES}
+              activeRole={activeRole}
+              customRole={state.customRole}
+              onSelectRole={handleSelectRole}
+              metrics={metrics}
+              hasData={hasData}
+              onNavigate={navigate}
+              onSetSkillStatus={handleSetSkillStatus}
+              onResetOverrides={handleResetOverrides}
+            />
+          )}
 
-        {state.activeView === 'roadmap' && (
-          <RoadmapView
-            activeRole={activeRole}
-            roadmapPhases={roadmapPhases}
-            metrics={metrics}
-            notes={state.notes}
-            onToggleSkillComplete={handleToggleSkillComplete}
-            onUpdateNote={handleUpdateNote}
-            onNavigate={navigate}
-          />
-        )}
+          {state.activeView === 'analyze' && (
+            <AnalyzeView
+              roles={JOB_ROLES}
+              activeRole={activeRole}
+              customRole={state.customRole}
+              resumeText={state.resumeText}
+              resumeMeta={state.resumeMeta}
+              jdText={state.jdText}
+              jdTitle={state.jdTitle}
+              onResumeChange={handleResumeChange}
+              onJdChange={handleJdChange}
+              onRunAnalysis={handleRunAnalysis}
+            />
+          )}
 
-        {state.activeView === 'progress' && (
-          <ProgressView
-            activeRole={activeRole}
-            metrics={metrics}
-            roadmapPhases={roadmapPhases}
-            notes={state.notes}
-            history={state.history}
-            activityLog={state.activityLog}
-            onDeleteSnapshot={handleDeleteSnapshot}
-            onActivateRoleFromHistory={handleActivateRoleFromHistory}
-            onClearHistory={handleClearHistory}
-          />
-        )}
-      </main>
+          {state.activeView === 'roadmap' && (
+            <RoadmapView
+              activeRole={activeRole}
+              roadmapPhases={roadmapPhases}
+              metrics={metrics}
+              hasData={hasData}
+              notes={state.notes}
+              onToggleSkillComplete={handleToggleSkillComplete}
+              onUpdateNote={handleUpdateNote}
+              onNavigate={navigate}
+            />
+          )}
 
-      <footer className="no-print border-t border-[#E6ECE6] bg-white/60 py-5">
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 text-xs text-[#6F7F74] sm:flex-row sm:px-6 lg:px-8">
-          <p>SkillGap Radar · 100% client-side analysis with local browser storage</p>
-          <p>Built for students &amp; early-career engineers</p>
-        </div>
-      </footer>
+          {state.activeView === 'resources' && <ResourcesView />}
+
+          {state.activeView === 'progress' && (
+            <ProgressView
+              activeRole={activeRole}
+              metrics={metrics}
+              hasData={hasData}
+              roadmapPhases={roadmapPhases}
+              notes={state.notes}
+              history={state.history}
+              activityLog={state.activityLog}
+              onDeleteSnapshot={handleDeleteSnapshot}
+              onActivateRoleFromHistory={handleActivateRoleFromHistory}
+              onClearHistory={handleClearHistory}
+            />
+          )}
+        </main>
+
+        {/* Academic Footer referencing real educational websites */}
+        <footer className="no-print border-t border-[#DFE7DF] bg-white/85 py-6 backdrop-blur-sm">
+          <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-4 px-4 sm:flex-row sm:items-center sm:px-6 lg:px-8">
+            <div className="text-xs text-[#647569]">
+              <p className="font-semibold text-[#233328]">
+                SkillGap Radar · Student Learning &amp; Career Hub
+              </p>
+              <p className="mt-0.5">
+                Database-ready architecture · Clean empty state awaiting backend connection
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+              {EDUCATIONAL_PLATFORMS.slice(0, 5).map((site) => (
+                <a
+                  key={site.id}
+                  href={site.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-[#3C6A4A] hover:underline"
+                >
+                  {site.name}
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              ))}
+            </div>
+          </div>
+        </footer>
+      </div>
     </div>
   );
 }

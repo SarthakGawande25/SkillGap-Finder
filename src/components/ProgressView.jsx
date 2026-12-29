@@ -20,6 +20,7 @@ import {
   TrendingUp,
   Target,
   Activity,
+  Database,
 } from 'lucide-react';
 import { generateMarkdownReport } from '../utils/analyzer';
 
@@ -67,6 +68,7 @@ function TrendTooltip({ active, payload }) {
 export default function ProgressView({
   activeRole,
   metrics,
+  hasData,
   roadmapPhases,
   notes,
   history,
@@ -75,7 +77,6 @@ export default function ProgressView({
   onActivateRoleFromHistory,
   onClearHistory,
 }) {
-  // Combine saved scans and skill completion events into a chronological trend series
   const trendData = useMemo(() => {
     const events = [
       ...history.map((snap) => ({
@@ -100,41 +101,22 @@ export default function ProgressView({
         })),
     ].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
 
-    if (events.length === 0) {
-      return [
-        {
-          id: 'now',
-          timestamp: '',
-          score: metrics.score,
-          label: 'Current State',
-          roleTitle: activeRole.title,
-          dateShort: 'Now',
-          timeLabel: 'Latest analysis',
-        },
-      ];
-    }
-
     return events.map((ev, index) => ({
       ...ev,
       axisLabel: `${ev.dateShort} #${index + 1}`,
     }));
-  }, [history, activityLog, metrics.score, activeRole.title]);
+  }, [history, activityLog]);
 
   const sortedHistoryDesc = useMemo(
     () => [...history].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp)),
     [history]
   );
 
-  // Compute score delta relative to previous scan for the same or overall timeline
   const historyWithDeltas = useMemo(() => {
     const asc = [...history].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
     const deltaMap = {};
     asc.forEach((snap, idx) => {
-      if (idx === 0) {
-        deltaMap[snap.id] = null;
-      } else {
-        deltaMap[snap.id] = snap.score - asc[idx - 1].score;
-      }
+      deltaMap[snap.id] = idx === 0 ? null : snap.score - asc[idx - 1].score;
     });
     return sortedHistoryDesc.map((snap) => ({
       ...snap,
@@ -143,7 +125,7 @@ export default function ProgressView({
   }, [history, sortedHistoryDesc]);
 
   const totalImprovement = useMemo(() => {
-    if (trendData.length < 2) return 0;
+    if (trendData.length < 2) return null;
     return trendData[trendData.length - 1].score - trendData[0].score;
   }, [trendData]);
 
@@ -158,6 +140,7 @@ export default function ProgressView({
       metrics,
       roadmapPhases,
       notes,
+      hasResume: hasData,
     });
     const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -186,9 +169,9 @@ export default function ProgressView({
           SkillGap Radar Report — {activeRole.title}
         </h1>
         <p className="mt-1 text-sm text-[#4E5E53]">
-          Readiness: {metrics.score}% · {metrics.counts.matched} Matched ·{' '}
-          {metrics.counts.partial} Partial · {metrics.counts.missing} Missing · ~
-          {metrics.remainingHours} hrs remaining
+          {hasData
+            ? `Readiness: ${metrics.score}% · ${metrics.counts.matched} Matched · ${metrics.counts.partial} Partial · ${metrics.counts.missing} To Learn`
+            : 'No statistical records stored yet — awaiting database connection.'}
         </p>
       </div>
 
@@ -199,7 +182,7 @@ export default function ProgressView({
             Progress &amp; History
           </h1>
           <p className="mt-1 text-sm text-[#58695E]">
-            Every saved scan and completed roadmap item is persisted locally over time.
+            Empty database-ready tracking view. New scans and study milestones will appear here automatically.
           </p>
         </div>
 
@@ -233,10 +216,10 @@ export default function ProgressView({
             Current Readiness
           </div>
           <p className="mt-2 text-2xl font-bold text-[#1A241D] tabular-nums">
-            {metrics.score}%
+            {hasData ? `${metrics.score}%` : '—'}
           </p>
           <p className="mt-0.5 truncate text-[12px] text-[#708075]">
-            {activeRole.shortTitle || activeRole.title}
+            {hasData ? activeRole.shortTitle || activeRole.title : 'No records yet'}
           </p>
         </div>
 
@@ -247,17 +230,25 @@ export default function ProgressView({
           </div>
           <p
             className={`mt-2 text-2xl font-bold tabular-nums ${
-              totalImprovement > 0
-                ? 'text-[#356343]'
-                : totalImprovement < 0
-                  ? 'text-[#A43E2D]'
-                  : 'text-[#1A241D]'
+              totalImprovement === null
+                ? 'text-[#1A241D]'
+                : totalImprovement > 0
+                  ? 'text-[#356343]'
+                  : totalImprovement < 0
+                    ? 'text-[#A43E2D]'
+                    : 'text-[#1A241D]'
             }`}
           >
-            {totalImprovement > 0 ? `+${totalImprovement}%` : `${totalImprovement}%`}
+            {totalImprovement === null
+              ? '—'
+              : totalImprovement > 0
+                ? `+${totalImprovement}%`
+                : `${totalImprovement}%`}
           </p>
           <p className="mt-0.5 text-[12px] text-[#708075]">
-            Across {trendData.length} tracked {trendData.length === 1 ? 'point' : 'points'}
+            {trendData.length === 0
+              ? 'Awaiting snapshots'
+              : `Across ${trendData.length} tracked points`}
           </p>
         </div>
 
@@ -269,7 +260,7 @@ export default function ProgressView({
           <p className="mt-2 text-2xl font-bold text-[#1A241D] tabular-nums">
             {history.length}
           </p>
-          <p className="mt-0.5 text-[12px] text-[#708075]">Stored in localStorage</p>
+          <p className="mt-0.5 text-[12px] text-[#708075]">Ready for database sync</p>
         </div>
 
         <div className="editorial-card p-5">
@@ -288,65 +279,80 @@ export default function ProgressView({
 
       {/* Trend Chart */}
       <section className="editorial-card p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-semibold text-[#1A241D]">
-              Readiness Trend Over Time
-            </h2>
-            <p className="text-[13px] text-[#66766B]">
-              Tracks readiness percentage across saved scans and roadmap completions
+        <div>
+          <h2 className="text-base font-semibold text-[#1A241D]">
+            Readiness Trend Over Time
+          </h2>
+          <p className="text-[13px] text-[#66766B]">
+            Populates automatically from your connected database records or saved scans
+          </p>
+        </div>
+
+        {trendData.length === 0 ? (
+          <div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-[#D3DFD4] bg-[#F8FAF8]/85 px-6 py-12 text-center">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#EAF2EC] text-[#4A7C59]">
+              <Database className="h-5 w-5" />
+            </div>
+            <h3 className="mt-3 text-sm font-semibold text-[#1A241D]">
+              No trend data available yet
+            </h3>
+            <p className="mt-1 max-w-md text-xs leading-relaxed text-[#627367]">
+              All sample statistical data has been cleared. Connect your new database in{' '}
+              <code className="rounded bg-white px-1.5 py-0.5 text-[11px] text-[#355E42]">
+                src/utils/storageAdapter.js
+              </code>{' '}
+              or save a resume scan to begin plotting progress.
             </p>
           </div>
-        </div>
-
-        <div className="mt-4 h-[270px] w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={trendData} margin={{ top: 10, right: 16, left: -12, bottom: 0 }}>
-              <defs>
-                <linearGradient id="sageTrendFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#6B9E78" stopOpacity={0.34} />
-                  <stop offset="95%" stopColor="#6B9E78" stopOpacity={0.02} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#E8EEE8" vertical={false} />
-              <XAxis
-                dataKey="dateShort"
-                tick={{ fill: '#647569', fontSize: 12 }}
-                axisLine={{ stroke: '#E2E8E2' }}
-                tickLine={false}
-              />
-              <YAxis
-                domain={[0, 100]}
-                tickFormatter={(v) => `${v}%`}
-                tick={{ fill: '#647569', fontSize: 12 }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <Tooltip content={<TrendTooltip />} />
-              <Area
-                type="monotone"
-                dataKey="score"
-                stroke="#4A7C59"
-                strokeWidth={2.4}
-                fillOpacity={1}
-                fill="url(#sageTrendFill)"
-                dot={{ r: 4, fill: '#4A7C59', stroke: '#FFFFFF', strokeWidth: 2 }}
-                activeDot={{ r: 6, fill: '#355E42', stroke: '#FFFFFF', strokeWidth: 2 }}
-              />
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
+        ) : (
+          <div className="mt-4 h-[270px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={trendData} margin={{ top: 10, right: 16, left: -12, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="sageTrendFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#6B9E78" stopOpacity={0.34} />
+                    <stop offset="95%" stopColor="#6B9E78" stopOpacity={0.02} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="#E8EEE8" vertical={false} />
+                <XAxis
+                  dataKey="dateShort"
+                  tick={{ fill: '#647569', fontSize: 12 }}
+                  axisLine={{ stroke: '#E2E8E2' }}
+                  tickLine={false}
+                />
+                <YAxis
+                  domain={[0, 100]}
+                  tickFormatter={(v) => `${v}%`}
+                  tick={{ fill: '#647569', fontSize: 12 }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip content={<TrendTooltip />} />
+                <Area
+                  type="monotone"
+                  dataKey="score"
+                  stroke="#4A7C59"
+                  strokeWidth={2.4}
+                  fillOpacity={1}
+                  fill="url(#sageTrendFill)"
+                  dot={{ r: 4, fill: '#4A7C59', stroke: '#FFFFFF', strokeWidth: 2 }}
+                  activeDot={{ r: 6, fill: '#355E42', stroke: '#FFFFFF', strokeWidth: 2 }}
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        )}
       </section>
 
-      {/* Bottom grid: Scan History Table + Activity Log */}
+      {/* Bottom grid */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Scan History Table */}
         <section className="editorial-card overflow-hidden p-6 lg:col-span-8">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-4">
             <div>
               <h2 className="text-base font-semibold text-[#1A241D]">Scan History</h2>
               <p className="text-[13px] text-[#66766B]">
-                Compare score deltas, switch active target roles, or remove old snapshots
+                Saved analysis snapshots stored through your persistence adapter
               </p>
             </div>
             {history.length > 0 && (
@@ -361,8 +367,8 @@ export default function ProgressView({
           </div>
 
           {historyWithDeltas.length === 0 ? (
-            <div className="rounded-xl bg-[#F8FAF8] px-6 py-10 text-center text-sm text-[#66766B]">
-              No saved scans yet. Run an analysis in the Analyze tab to start tracking snapshots.
+            <div className="rounded-xl bg-[#F8FAF8] px-6 py-10 text-center text-xs text-[#66766B]">
+              No scan records stored yet. Run an analysis or connect your database to populate this table.
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -370,7 +376,7 @@ export default function ProgressView({
                 <thead>
                   <tr className="border-y border-[#EDF1ED] bg-[#F8FAF8] text-[11.5px] font-semibold uppercase tracking-wide text-[#69796E]">
                     <th className="py-2.5 pl-3 pr-2">Date</th>
-                    <th className="px-2 py-2.5">Target Role</th>
+                    <th className="px-2 py-2.5">Target Track</th>
                     <th className="px-2 py-2.5">Source</th>
                     <th className="px-2 py-2.5 text-right">Score</th>
                     <th className="px-2 py-2.5 text-right">Delta</th>
@@ -380,10 +386,7 @@ export default function ProgressView({
                 </thead>
                 <tbody className="divide-y divide-[#F1F4F1]">
                   {historyWithDeltas.map((snap) => (
-                    <tr
-                      key={snap.id}
-                      className="transition-colors hover:bg-[#FAFDFB]"
-                    >
+                    <tr key={snap.id} className="transition-colors hover:bg-[#FAFDFB]">
                       <td className="whitespace-nowrap py-3 pl-3 pr-2 text-xs text-[#607065] tabular-nums">
                         {formatDateTime(snap.timestamp)}
                       </td>
@@ -414,9 +417,7 @@ export default function ProgressView({
                             {snap.delta}%
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[#79897E]">
-                            0%
-                          </span>
+                          <span className="text-[11px] font-medium text-[#79897E]">0%</span>
                         )}
                       </td>
                       <td className="whitespace-nowrap px-2 py-3 text-right text-xs text-[#647569] tabular-nums">
@@ -431,7 +432,7 @@ export default function ProgressView({
                             onClick={() => onActivateRoleFromHistory(snap)}
                             className="rounded-lg border border-[#DCE5DC] bg-white px-2.5 py-1 text-[11px] font-medium text-[#2E573B] hover:border-[#4A7C59] hover:bg-[#EAF2EC]"
                           >
-                            Load Role
+                            Load Track
                           </button>
                           <button
                             type="button"
@@ -451,7 +452,6 @@ export default function ProgressView({
           )}
         </section>
 
-        {/* Activity Feed */}
         <section className="editorial-card p-6 lg:col-span-4">
           <div className="flex items-center gap-2 pb-4">
             <Activity className="h-4 w-4 text-[#4A7C59]" />
@@ -462,8 +462,8 @@ export default function ProgressView({
 
           {activityLog.length === 0 ? (
             <p className="rounded-xl bg-[#F8FAF8] p-4 text-center text-xs leading-relaxed text-[#6B7B70]">
-              Mark skills as Learned or In Progress on the Dashboard or Roadmap to log
-              completion milestones here.
+              No activity recorded yet. Milestones appear when you check off skills or sync
+              records from your database.
             </p>
           ) : (
             <ul className="max-h-[340px] space-y-3 overflow-y-auto pr-1">

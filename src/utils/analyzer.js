@@ -154,7 +154,6 @@ export function buildCustomRoleFromJD(jdText, customTitle = 'Custom Target Role'
   const projectA = {
     title: `${customTitle} Core Portfolio Build`,
     difficulty: 'Intermediate',
-    duration: '14–18 hrs',
     description: `Create a documented, deployed project directly showcasing ${detected
       .slice(0, 3)
       .map((s) => s.name)
@@ -164,7 +163,6 @@ export function buildCustomRoleFromJD(jdText, customTitle = 'Custom Target Role'
   const projectB = {
     title: 'Reliability & Case-Study Companion',
     difficulty: 'Starter+',
-    duration: '10–14 hrs',
     description:
       'Add real tests, performance notes, and a short architecture write-up covering the secondary skills mentioned in your target job description.',
     skills: topIds.slice(2, 6).length > 0 ? topIds.slice(2, 6) : topIds,
@@ -176,7 +174,6 @@ export function buildCustomRoleFromJD(jdText, customTitle = 'Custom Target Role'
     shortTitle: (customTitle.trim() || 'Custom JD').slice(0, 18),
     summary: `Dynamically extracted ${detected.length} technical skills from your pasted job description.`,
     level: 'Custom JD',
-    avgPrepWeeks: detected.length >= 10 ? '5–8 weeks' : '2–5 weeks',
     isCustom: true,
     skills: detected,
     projects: [projectA, projectB],
@@ -312,9 +309,6 @@ export function computeReadinessMetrics(baseResults, overrides = {}) {
     counts,
     totalSkills: items.length,
     radarData,
-    remainingHours: items
-      .filter((i) => i.status !== 'matched')
-      .reduce((sum, i) => sum + (i.status === 'partial' ? Math.round(i.hours * 0.5) : i.hours), 0),
   };
 }
 
@@ -330,14 +324,13 @@ export function generateRoadmapPhases(baseResults, overrides = {}) {
       return {
         ...skill,
         status: currentStatus,
-        effectiveHours: currentStatus === 'partial' ? Math.max(2, Math.round(skill.hours * 0.5)) : skill.hours,
       };
     });
 
   const sortSkills = (list) => {
     const statusOrder = { missing: 0, partial: 1, matched: 2 };
     return [...list].sort(
-      (a, b) => statusOrder[a.status] - statusOrder[b.status] || b.hours - a.hours
+      (a, b) => statusOrder[a.status] - statusOrder[b.status] || a.name.localeCompare(b.name)
     );
   };
 
@@ -350,7 +343,7 @@ export function generateRoadmapPhases(baseResults, overrides = {}) {
       id: 'phase-1',
       label: 'Phase 1',
       title: 'Critical Gaps',
-      subtitle: 'Highest impact on interview screening and day-one readiness. Start here first.',
+      subtitle: 'Highest priority concepts for core readiness. Start studying here first.',
       accent: 'critical',
       skills: phase1,
     },
@@ -358,7 +351,7 @@ export function generateRoadmapPhases(baseResults, overrides = {}) {
       id: 'phase-2',
       label: 'Phase 2',
       title: 'High-Impact Skills',
-      subtitle: 'Strongly expected capabilities that separate standout candidates from the pool.',
+      subtitle: 'Important applied skills that build depth across your target track.',
       accent: 'high',
       skills: phase2,
     },
@@ -366,7 +359,7 @@ export function generateRoadmapPhases(baseResults, overrides = {}) {
       id: 'phase-3',
       label: 'Phase 3',
       title: 'Polish & Projects',
-      subtitle: 'Round out your profile and consolidate everything into portfolio-ready builds.',
+      subtitle: 'Round out your understanding and apply everything in portfolio builds.',
       accent: 'medium',
       skills: phase3,
     },
@@ -376,7 +369,7 @@ export function generateRoadmapPhases(baseResults, overrides = {}) {
 /**
  * Generates a clean Markdown summary of the current SkillGap report and roadmap.
  */
-export function generateMarkdownReport({ role, metrics, roadmapPhases, notes = {} }) {
+export function generateMarkdownReport({ role, metrics, roadmapPhases, notes = {}, hasResume = false }) {
   const now = new Date().toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'long',
@@ -387,27 +380,35 @@ export function generateMarkdownReport({ role, metrics, roadmapPhases, notes = {
     `# SkillGap Radar Report — ${role.title}`,
     ``,
     `- **Generated:** ${now}`,
-    `- **Readiness Score:** ${metrics.score}%`,
-    `- **Skill Breakdown:** ${metrics.counts.matched} Matched · ${metrics.counts.partial} Partial · ${metrics.counts.missing} Missing (of ${metrics.totalSkills} total)`,
-    `- **Estimated Learning Time Remaining:** ~${metrics.remainingHours} hours`,
-    ``,
-    `## Category Readiness`,
-    ``,
-    `| Category | Current | Target | Matched | Partial | Missing |`,
-    `| :--- | ---: | ---: | ---: | ---: | ---: |`,
-    ...metrics.radarData.map(
-      (d) =>
-        `| ${d.category} | ${d.current}% | ${d.required}% | ${d.matched} | ${d.partial} | ${d.missing} |`
-    ),
-    ``,
-    `## Actionable Learning Roadmap`,
+    `- **Status:** ${hasResume ? `${metrics.score}% match` : 'No resume / database records attached yet'}`,
+    ...(hasResume
+      ? [
+          `- **Skill Breakdown:** ${metrics.counts.matched} Matched · ${metrics.counts.partial} Partial · ${metrics.counts.missing} Missing (of ${metrics.totalSkills} total)`,
+        ]
+      : []),
     ``,
   ];
+
+  if (hasResume) {
+    lines.push(
+      `## Category Readiness`,
+      ``,
+      `| Category | Current | Target | Matched | Partial | Missing |`,
+      `| :--- | ---: | ---: | ---: | ---: | ---: |`,
+      ...metrics.radarData.map(
+        (d) =>
+          `| ${d.category} | ${d.current}% | ${d.required}% | ${d.matched} | ${d.partial} | ${d.missing} |`
+      ),
+      ``
+    );
+  }
+
+  lines.push(`## Actionable Learning Roadmap`, ``);
 
   for (const phase of roadmapPhases) {
     lines.push(`### ${phase.label}: ${phase.title}`);
     if (phase.skills.length === 0) {
-      lines.push(`_No remaining gaps in this phase._`, ``);
+      lines.push(`_No skills listed in this phase._`, ``);
       continue;
     }
     for (const skill of phase.skills) {
@@ -417,10 +418,8 @@ export function generateMarkdownReport({ role, metrics, roadmapPhases, notes = {
           ? 'Completed'
           : skill.status === 'partial'
             ? 'In Progress'
-            : 'Missing';
-      lines.push(
-        `- [${check}] **${skill.name}** (${skill.weight} · ${statusLabel} · ~${skill.effectiveHours}h)`
-      );
+            : 'To Learn';
+      lines.push(`- [${check}] **${skill.name}** (${skill.weight} · ${statusLabel})`);
       if (skill.resources?.length) {
         const resLinks = skill.resources.map((r) => `[${r.label}](${r.url})`).join(' · ');
         lines.push(`  - Resources: ${resLinks}`);
@@ -435,7 +434,7 @@ export function generateMarkdownReport({ role, metrics, roadmapPhases, notes = {
   if (role.projects?.length) {
     lines.push(`## Recommended Portfolio Mini-Projects`, ``);
     role.projects.forEach((p, idx) => {
-      lines.push(`### ${idx + 1}. ${p.title} (${p.difficulty} · ${p.duration})`);
+      lines.push(`### ${idx + 1}. ${p.title} (${p.difficulty})`);
       lines.push(p.description, ``);
     });
   }
