@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ExternalLink } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { CheckCircle2, Star } from 'lucide-react';
 import Navbar from './components/Navbar';
 import RadarView from './components/RadarView';
 import AnalyzeView from './components/AnalyzeView';
 import RoadmapView from './components/RoadmapView';
 import ResourcesView from './components/ResourcesView';
 import ProgressView from './components/ProgressView';
-import { JOB_ROLES, EDUCATIONAL_PLATFORMS } from './data/roles';
+import SkillDeckModal from './components/SkillDeckModal';
+import { JOB_ROLES } from './data/roles';
 import {
   analyzeResumeForRole,
   computeReadinessMetrics,
@@ -19,10 +20,25 @@ const DEFAULT_ROLE_ID = 'fullstack-developer';
 
 export default function App() {
   const [state, setState] = useState(() => loadPersistedState(DEFAULT_ROLE_ID));
+  const [quizOpen, setQuizOpen] = useState(false);
+  const [toast, setToast] = useState(null);
+  const toastTimer = useRef(null);
 
   useEffect(() => {
     savePersistedState(state);
   }, [state]);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+    };
+  }, []);
+
+  const showToast = (message, tone = 'emerald') => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    setToast({ message, tone, id: Date.now() });
+    toastTimer.current = setTimeout(() => setToast(null), 2400);
+  };
 
   const activeRole = useMemo(() => {
     if (state.activeRoleId === 'custom-jd' && state.customRole) {
@@ -53,6 +69,7 @@ export default function App() {
 
   const hasResume = state.resumeText.trim().length >= 20;
   const hasData = hasResume || Object.keys(currentOverrides).length > 0;
+  const bookmarks = state.bookmarks || [];
 
   const navigate = (viewId) => {
     setState((prev) => ({ ...prev, activeView: viewId }));
@@ -77,6 +94,23 @@ export default function App() {
       jdText,
       jdTitle,
     }));
+  };
+
+  const handleToggleBookmark = (siteId, siteName) => {
+    const exists = bookmarks.includes(siteId);
+    setState((prev) => {
+      const current = prev.bookmarks || [];
+      return {
+        ...prev,
+        bookmarks: exists
+          ? current.filter((id) => id !== siteId)
+          : [...current, siteId],
+      };
+    });
+    showToast(
+      exists ? `Removed ${siteName} from Saved` : `Saved ${siteName} to your shelf`,
+      exists ? 'slate' : 'amber'
+    );
   };
 
   const handleRunAnalysis = ({ role, text, sourceLabel, fileName }) => {
@@ -109,10 +143,14 @@ export default function App() {
       },
       history: [...prev.history, snapshot],
     }));
+    showToast(`Saved ${role.shortTitle || role.title} scan (${freshMetrics.score}%)`, 'emerald');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleSetSkillStatus = (skillId, nextStatus) => {
+  const handleSetSkillStatus = (skillId, nextStatus, { silent = false } = {}) => {
+    const skillObj = activeRole.skills.find((s) => s.id === skillId);
+    const skillName = skillObj ? skillObj.name : skillId;
+
     setState((prev) => {
       const roleObj =
         prev.activeRoleId === 'custom-jd' && prev.customRole
@@ -123,13 +161,11 @@ export default function App() {
 
       const base = analyzeResumeForRole(prev.resumeText, roleObj);
       const updatedMetrics = computeReadinessMetrics(base, updatedRoleOverrides);
-      const skill = base.find((s) => s.id === skillId);
-      const skillName = skill ? skill.name : skillId;
 
       const labelMap = {
-        matched: `Marked "${skillName}" as Learned`,
-        partial: `Marked "${skillName}" In Progress`,
-        missing: `Reset "${skillName}" to To Learn`,
+        matched: `Learned "${skillName}"`,
+        partial: `Reviewing "${skillName}"`,
+        missing: `Reset "${skillName}"`,
       };
 
       const logEntry = {
@@ -150,6 +186,14 @@ export default function App() {
         activityLog: [...prev.activityLog, logEntry],
       };
     });
+
+    if (!silent) {
+      if (nextStatus === 'matched') {
+        showToast(`Marked "${skillName}" learned`, 'emerald');
+      } else if (nextStatus === 'partial') {
+        showToast(`Added "${skillName}" to reviewing`, 'amber');
+      }
+    }
   };
 
   const handleResetOverrides = () => {
@@ -158,6 +202,7 @@ export default function App() {
       delete nextOverrides[activeRole.id];
       return { ...prev, overridesByRole: nextOverrides };
     });
+    showToast('Reset manual skill toggles', 'slate');
   };
 
   const handleToggleSkillComplete = (skillId, currentlyDone) => {
@@ -204,8 +249,8 @@ export default function App() {
   };
 
   return (
-    <div className="relative min-h-screen bg-[#F8FAF8] text-[#1A241D]">
-      {/* Subtle fixed educational background photo with airy sage-white wash */}
+    <div className="relative min-h-screen bg-[#FAFAF7] text-[#111C17]">
+      {/* Subtle fixed study texture beneath interior views */}
       <div
         aria-hidden="true"
         className="no-print pointer-events-none fixed inset-0 z-0 overflow-hidden"
@@ -213,13 +258,13 @@ export default function App() {
         <img
           src={studyWorkspaceBg}
           alt=""
-          className="h-full w-full object-cover object-center opacity-50"
+          className="h-full w-full object-cover object-center opacity-30"
         />
         <div
           className="absolute inset-0"
           style={{
             background:
-              'linear-gradient(180deg, rgba(248,250,248,0.82) 0%, rgba(248,250,248,0.78) 50%, rgba(240,246,241,0.86) 100%)',
+              'linear-gradient(180deg, rgba(250,250,247,0.86) 0%, rgba(250,250,247,0.82) 100%)',
           }}
         />
       </div>
@@ -228,12 +273,10 @@ export default function App() {
         <Navbar
           activeView={state.activeView}
           onNavigate={navigate}
-          activeRole={activeRole}
-          readinessScore={metrics.score}
-          hasResume={hasData}
+          onOpenQuiz={() => setQuizOpen(true)}
         />
 
-        <main className="flex-1 pb-14">
+        <main className="flex-1 pb-16">
           {state.activeView === 'dashboard' && (
             <RadarView
               roles={JOB_ROLES}
@@ -242,7 +285,10 @@ export default function App() {
               onSelectRole={handleSelectRole}
               metrics={metrics}
               hasData={hasData}
+              bookmarks={bookmarks}
+              onToggleBookmark={handleToggleBookmark}
               onNavigate={navigate}
+              onOpenQuiz={() => setQuizOpen(true)}
               onSetSkillStatus={handleSetSkillStatus}
               onResetOverrides={handleResetOverrides}
             />
@@ -272,11 +318,16 @@ export default function App() {
               notes={state.notes}
               onToggleSkillComplete={handleToggleSkillComplete}
               onUpdateNote={handleUpdateNote}
-              onNavigate={navigate}
+              onOpenQuiz={() => setQuizOpen(true)}
             />
           )}
 
-          {state.activeView === 'resources' && <ResourcesView />}
+          {state.activeView === 'resources' && (
+            <ResourcesView
+              bookmarks={bookmarks}
+              onToggleBookmark={handleToggleBookmark}
+            />
+          )}
 
           {state.activeView === 'progress' && (
             <ProgressView
@@ -294,35 +345,48 @@ export default function App() {
           )}
         </main>
 
-        {/* Academic Footer referencing real educational websites */}
-        <footer className="no-print border-t border-[#DFE7DF] bg-white/85 py-6 backdrop-blur-sm">
-          <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-4 px-4 sm:flex-row sm:items-center sm:px-6 lg:px-8">
-            <div className="text-xs text-[#647569]">
-              <p className="font-semibold text-[#233328]">
-                SkillGap Radar · Student Learning &amp; Career Hub
-              </p>
-              <p className="mt-0.5">
-                Database-ready architecture · Clean empty state awaiting backend connection
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
-              {EDUCATIONAL_PLATFORMS.slice(0, 5).map((site) => (
-                <a
-                  key={site.id}
-                  href={site.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 font-medium text-[#3C6A4A] hover:underline"
-                >
-                  {site.name}
-                  <ExternalLink className="h-3 w-3" />
-                </a>
-              ))}
-            </div>
+        {/* Clean minimal footer */}
+        <footer className="no-print border-t border-[#E4E8E3] bg-white/85 py-5">
+          <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 text-xs text-[#647569] sm:flex-row sm:px-6 lg:px-8">
+            <p className="font-bold text-[#0C261D]">
+              SkillGap<span className="text-[#F25C3B]">.</span> Interactive Career Learning
+            </p>
+            <p>Built with open resources from MIT OCW, Harvard CS50, MDN &amp; roadmap.sh</p>
           </div>
         </footer>
       </div>
+
+      {/* Interactive 3D Flashcard Skill Check Modal */}
+      <SkillDeckModal
+        open={quizOpen}
+        onClose={() => setQuizOpen(false)}
+        role={activeRole}
+        skills={activeRole.skills}
+        onRateSkill={(id, status) => handleSetSkillStatus(id, status, { silent: true })}
+        onGoToRoadmap={() => navigate('roadmap')}
+      />
+
+      {/* Pop-color Toast Feedback */}
+      {toast && (
+        <div
+          key={toast.id}
+          role="status"
+          className={`toast-pop fixed bottom-6 left-1/2 z-50 inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-xs font-bold text-white shadow-xl ${
+            toast.tone === 'amber'
+              ? 'bg-[#D97706]'
+              : toast.tone === 'slate'
+                ? 'bg-[#0C261D]'
+                : 'bg-[#059669]'
+          }`}
+        >
+          {toast.tone === 'amber' ? (
+            <Star className="h-3.5 w-3.5 fill-white" />
+          ) : (
+            <CheckCircle2 className="h-3.5 w-3.5" />
+          )}
+          {toast.message}
+        </div>
+      )}
     </div>
   );
 }

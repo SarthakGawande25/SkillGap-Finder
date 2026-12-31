@@ -21,6 +21,7 @@ export function createEmptyState(defaultRoleId) {
     jdTitle: '',
     overridesByRole: {},
     notes: {},
+    bookmarks: [],
     history: [],
     activityLog: [],
   };
@@ -43,6 +44,7 @@ export function loadPersistedState(defaultRoleId) {
       ...parsed,
       overridesByRole: parsed.overridesByRole || {},
       notes: parsed.notes || {},
+      bookmarks: Array.isArray(parsed.bookmarks) ? parsed.bookmarks : [],
       history: Array.isArray(parsed.history) ? parsed.history : [],
       activityLog: Array.isArray(parsed.activityLog) ? parsed.activityLog : [],
     };

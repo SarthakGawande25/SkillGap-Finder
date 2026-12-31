@@ -178,11 +178,11 @@ export default function ProgressView({
       {/* Screen Header */}
       <div className="no-print flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[#1A241D] sm:text-[28px]">
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#0C261D] sm:text-3xl">
             Progress &amp; History
           </h1>
           <p className="mt-1 text-sm text-[#58695E]">
-            Empty database-ready tracking view. New scans and study milestones will appear here automatically.
+            Track your skill checks, saved scans, and completed study milestones.
           </p>
         </div>
 
@@ -191,19 +191,19 @@ export default function ProgressView({
             id="progress-print-btn"
             type="button"
             onClick={handlePrint}
-            className="inline-flex h-9.5 items-center gap-1.5 rounded-xl border border-[#D8E1D8] bg-white px-3.5 text-[13px] font-medium text-[#2D4033] transition-colors hover:border-[#BFCDBE] hover:bg-[#F3F7F4]"
+            className="btn-tactile inline-flex h-9.5 items-center gap-1.5 rounded-xl border border-[#DCE2DA] bg-white px-3.5 text-[13px] font-semibold text-[#1E3328] transition-colors hover:border-[#059669]"
           >
-            <Printer className="h-4 w-4 text-[#4A7C59]" />
-            Print View
+            <Printer className="h-4 w-4 text-[#0D9488]" />
+            Print
           </button>
           <button
             id="progress-export-md"
             type="button"
             onClick={handleDownloadMarkdown}
-            className="inline-flex h-9.5 items-center gap-1.5 rounded-xl bg-[#4A7C59] px-4 text-[13px] font-medium text-white shadow-xs transition-colors hover:bg-[#3E694B]"
+            className="btn-tactile inline-flex h-9.5 items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-[13px] font-bold text-white shadow-sm transition-colors hover:bg-[#047857]"
           >
             <Download className="h-4 w-4" />
-            Export Markdown (.md)
+            Export .md
           </button>
         </div>
       </div>
@@ -293,15 +293,11 @@ export default function ProgressView({
             <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#EAF2EC] text-[#4A7C59]">
               <Database className="h-5 w-5" />
             </div>
-            <h3 className="mt-3 text-sm font-semibold text-[#1A241D]">
-              No trend data available yet
+            <h3 className="mt-3 text-sm font-bold text-[#0C261D]">
+              Your learning curve starts here
             </h3>
-            <p className="mt-1 max-w-md text-xs leading-relaxed text-[#627367]">
-              All sample statistical data has been cleared. Connect your new database in{' '}
-              <code className="rounded bg-white px-1.5 py-0.5 text-[11px] text-[#355E42]">
-                src/utils/storageAdapter.js
-              </code>{' '}
-              or save a resume scan to begin plotting progress.
+            <p className="mt-1 max-w-sm text-xs leading-relaxed text-[#627367]">
+              Complete a Quick Skill Check or save a resume scan to watch your progress climb.
             </p>
           </div>
         ) : (

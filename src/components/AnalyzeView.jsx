@@ -11,7 +11,6 @@ import {
   Briefcase,
   ClipboardList,
   Loader2,
-  Database,
 } from 'lucide-react';
 import {
   extractTextFromFile,
@@ -125,20 +124,13 @@ export default function AnalyzeView({
   return (
     <div className="view-enter mx-auto max-w-7xl space-y-6 px-4 py-7 sm:px-6 lg:px-8">
       {/* Header */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[#1A241D] sm:text-[28px]">
-            Analyze Resume
-          </h1>
-          <p className="mt-1 text-sm text-[#58695E]">
-            Upload or paste a real resume to compare against any learning track or custom job description.
-          </p>
-        </div>
-
-        <div className="inline-flex items-center gap-1.5 self-start rounded-full border border-[#CFE0D4] bg-white/90 px-3 py-1.5 text-xs font-medium text-[#355E42] sm:self-auto">
-          <Database className="h-3.5 w-3.5 text-[#4A7C59]" />
-          No pre-loaded sample data
-        </div>
+      <div>
+        <h1 className="text-2xl font-extrabold tracking-tight text-[#0C261D] sm:text-3xl">
+          Analyze Resume
+        </h1>
+        <p className="mt-1 text-sm text-[#58695E]">
+          Drop a PDF or paste text to match against any track or custom job description.
+        </p>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -499,18 +491,11 @@ export default function AnalyzeView({
               id="analyze-save-scan"
               type="button"
               onClick={handleSaveScan}
-              className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#4A7C59] px-5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#3E694B]"
+              className="btn-tactile mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#F25C3B] px-5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#DC4828]"
             >
-              Save Scan &amp; View Radar
+              Save Scan &amp; View Progress
               <ArrowRight className="h-4 w-4" />
             </button>
-            <p className="mt-2 text-center text-[11px] text-[#7A8A7F]">
-              Persisted via the storage adapter{' '}
-              <code className="rounded bg-[#F2F6F2] px-1 py-0.5 text-[10.5px] text-[#355E42]">
-                src/utils/storageAdapter.js
-              </code>
-              .
-            </p>
           </div>
         </aside>
       </div>

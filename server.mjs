@@ -57,9 +57,11 @@ const server = http.createServer((req, res) => {
   const ext = path.extname(filePath).toLowerCase();
   const contentType = MIME_TYPES[ext] || 'application/octet-stream';
   const isImmutableAsset = filePath.includes(`${path.sep}assets${path.sep}`);
+  const fileStat = fs.statSync(filePath);
 
   res.writeHead(200, {
     'Content-Type': contentType,
+    'Content-Length': fileStat.size,
     'Cache-Control': isImmutableAsset
       ? 'public, max-age=31536000, immutable'
       : 'no-cache',
