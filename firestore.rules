@@ -1,0 +1,188 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - Collection /profiles/{userId} (ID: Firebase Auth UID)
+//   fields: uid (string, required, immutable, == userId, <= 128),
+//           activeRoleId (string, required, <= 64),
+//           customRoleJson (string, optional, <= 30000),
+//           resumeText (string, optional, <= 40000),
+//           resumeFileName (string, optional, <= 200),
+//           resumeSource (string, optional, <= 60),
+//           overridesJson (string, required, <= 30000),
+//           notesJson (string, required, <= 40000),
+//           bookmarks (list of unique strings, required, <= 50),
+//           updatedAt (timestamp, required).
+// - Collection /scans/{scanId} (ID: client-generated or auto ID)
+//   fields: ownerId (string, required, immutable, == request.auth.uid, <= 128),
+//           roleId (string, required, <= 64),
+//           roleTitle (string, required, <= 120),
+//           isCustom (bool, required),
+//           customRoleJson (string, optional, <= 30000),
+//           source (string, required, <= 60),
+//           score (number, required, 0..100),
+//           matchedCount (int, required, 0..100),
+//           partialCount (int, required, 0..100),
+//           missingCount (int, required, 0..100),
+//           createdAt (timestamp, required, immutable).
+// - Collection /activities/{activityId} (ID: client-generated or auto ID)
+//   fields: ownerId (string, required, immutable, == request.auth.uid, <= 128),
+//           type (string, required, in ['matched', 'partial', 'missing']),
+//           roleTitle (string, required, <= 120),
+//           message (string, required, <= 240),
+//           newScore (number, required, 0..100),
+//           createdAt (timestamp, required, immutable).
+//
+// Access Matrix:
+// - /profiles/{userId} -> get/list: owner only (request.auth.uid == userId);
+//                         create: owner only with valid schema and uid == userId;
+//                         update: owner only with valid schema and immutable uid;
+//                         delete: owner only.
+// - /scans/{scanId}    -> get/list: owner only (resource.data.ownerId == request.auth.uid);
+//                         create: signed-in user with ownerId == request.auth.uid and valid schema;
+//                         update: owner only with valid schema and immutable ownerId/createdAt;
+//                         delete: owner only.
+// - /activities/{id}   -> get/list: owner only (resource.data.ownerId == request.auth.uid);
+//                         create: signed-in user with ownerId == request.auth.uid and valid schema;
+//                         update: denied (append-only activity log);
+//                         delete: owner only.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidProfile(data) {
+      return hasRequiredFields(['uid', 'activeRoleId', 'overridesJson', 'notesJson', 'bookmarks', 'updatedAt'])
+        && hasOnlyAllowedFields([
+          'uid',
+          'activeRoleId',
+          'customRoleJson',
+          'resumeText',
+          'resumeFileName',
+          'resumeSource',
+          'overridesJson',
+          'notesJson',
+          'bookmarks',
+          'updatedAt'
+        ])
+        && data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128
+        && data.activeRoleId is string && data.activeRoleId.size() > 0 && data.activeRoleId.size() <= 64
+        && isOptionalString(data, 'customRoleJson', 30000)
+        && isOptionalString(data, 'resumeText', 40000)
+        && isOptionalString(data, 'resumeFileName', 200)
+        && isOptionalString(data, 'resumeSource', 60)
+        && data.overridesJson is string && data.overridesJson.size() <= 30000
+        && data.notesJson is string && data.notesJson.size() <= 40000
+        && data.bookmarks is list && data.bookmarks.size() <= 50
+        && data.bookmarks.toSet().size() == data.bookmarks.size()
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidScan(data) {
+      return hasRequiredFields([
+          'ownerId',
+          'roleId',
+          'roleTitle',
+          'isCustom',
+          'source',
+          'score',
+          'matchedCount',
+          'partialCount',
+          'missingCount',
+          'createdAt'
+        ])
+        && hasOnlyAllowedFields([
+          'ownerId',
+          'roleId',
+          'roleTitle',
+          'isCustom',
+          'customRoleJson',
+          'source',
+          'score',
+          'matchedCount',
+          'partialCount',
+          'missingCount',
+          'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.roleId is string && data.roleId.size() > 0 && data.roleId.size() <= 64
+        && data.roleTitle is string && data.roleTitle.size() > 0 && data.roleTitle.size() <= 120
+        && data.isCustom is bool
+        && isOptionalString(data, 'customRoleJson', 30000)
+        && data.source is string && data.source.size() > 0 && data.source.size() <= 60
+        && data.score is number && data.score >= 0 && data.score <= 100
+        && data.matchedCount is int && data.matchedCount >= 0 && data.matchedCount <= 100
+        && data.partialCount is int && data.partialCount >= 0 && data.partialCount <= 100
+        && data.missingCount is int && data.missingCount >= 0 && data.missingCount <= 100
+        && data.createdAt is timestamp;
+    }
+
+    function isValidActivity(data) {
+      return hasRequiredFields(['ownerId', 'type', 'roleTitle', 'message', 'newScore', 'createdAt'])
+        && hasOnlyAllowedFields(['ownerId', 'type', 'roleTitle', 'message', 'newScore', 'createdAt'])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.type is string && data.type in ['matched', 'partial', 'missing']
+        && data.roleTitle is string && data.roleTitle.size() > 0 && data.roleTitle.size() <= 120
+        && data.message is string && data.message.size() > 0 && data.message.size() <= 240
+        && data.newScore is number && data.newScore >= 0 && data.newScore <= 100
+        && data.createdAt is timestamp;
+    }
+
+    match /profiles/{userId} {
+      allow get, delete: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && request.resource.data.uid == userId
+        && isValidProfile(request.resource.data);
+      allow update: if isOwner(userId)
+        && isValidProfile(request.resource.data)
+        && areImmutableFieldsUnchanged(['uid']);
+    }
+
+    match /scans/{scanId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidScan(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && isValidScan(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt']);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /activities/{activityId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidActivity(request.resource.data);
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

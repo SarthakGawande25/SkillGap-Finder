@@ -1,0 +1,179 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile Workspace",
+      "description": "Private SkillGap Radar workspace state owned by a single authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "maxLength": 128
+        },
+        "activeRoleId": {
+          "type": "string",
+          "description": "Selected career track ID.",
+          "maxLength": 64
+        },
+        "customRoleJson": {
+          "type": "string",
+          "description": "Serialized custom job description role object.",
+          "maxLength": 30000
+        },
+        "resumeText": {
+          "type": "string",
+          "description": "Extracted resume plain text.",
+          "maxLength": 40000
+        },
+        "resumeFileName": {
+          "type": "string",
+          "description": "Uploaded resume filename.",
+          "maxLength": 200
+        },
+        "resumeSource": {
+          "type": "string",
+          "description": "Upload method (PDF Upload, Text Upload, Direct Paste).",
+          "maxLength": 60
+        },
+        "overridesJson": {
+          "type": "string",
+          "description": "Serialized per-role skill status overrides.",
+          "maxLength": 30000
+        },
+        "notesJson": {
+          "type": "string",
+          "description": "Serialized personal study notes per skill ID.",
+          "maxLength": 40000
+        },
+        "bookmarks": {
+          "type": "array",
+          "description": "Unique list of bookmarked educational platform IDs.",
+          "maxItems": 50
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Firestore server timestamp when the workspace was last saved."
+        }
+      },
+      "required": ["uid", "activeRoleId", "overridesJson", "notesJson", "bookmarks", "updatedAt"]
+    },
+    "ResumeScan": {
+      "title": "Resume Scan Snapshot",
+      "description": "Timestamped resume-to-role analysis snapshot owned by the user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the snapshot owner.",
+          "maxLength": 128
+        },
+        "roleId": {
+          "type": "string",
+          "description": "Target track ID.",
+          "maxLength": 64
+        },
+        "roleTitle": {
+          "type": "string",
+          "description": "Display title of the target track.",
+          "maxLength": 120
+        },
+        "isCustom": {
+          "type": "boolean",
+          "description": "Whether the snapshot used a custom job description."
+        },
+        "customRoleJson": {
+          "type": "string",
+          "description": "Optional serialized custom role definition.",
+          "maxLength": 30000
+        },
+        "source": {
+          "type": "string",
+          "description": "Scan input source label.",
+          "maxLength": 60
+        },
+        "score": {
+          "type": "number",
+          "description": "Computed readiness score between 0 and 100."
+        },
+        "matchedCount": {
+          "type": "integer",
+          "description": "Count of matched skills."
+        },
+        "partialCount": {
+          "type": "integer",
+          "description": "Count of partially matched skills."
+        },
+        "missingCount": {
+          "type": "integer",
+          "description": "Count of missing skills."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Firestore server timestamp when created."
+        }
+      },
+      "required": [
+        "ownerId",
+        "roleId",
+        "roleTitle",
+        "isCustom",
+        "source",
+        "score",
+        "matchedCount",
+        "partialCount",
+        "missingCount",
+        "createdAt"
+      ]
+    },
+    "StudyActivity": {
+      "title": "Study Activity Event",
+      "description": "Skill status update milestone recorded for a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the activity owner.",
+          "maxLength": 128
+        },
+        "type": {
+          "type": "string",
+          "description": "Updated skill status (matched, partial, or missing).",
+          "maxLength": 16
+        },
+        "roleTitle": {
+          "type": "string",
+          "description": "Track title at time of event.",
+          "maxLength": 120
+        },
+        "message": {
+          "type": "string",
+          "description": "Human-readable milestone summary.",
+          "maxLength": 240
+        },
+        "newScore": {
+          "type": "number",
+          "description": "Updated readiness score between 0 and 100."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Firestore server timestamp when logged."
+        }
+      },
+      "required": ["ownerId", "type", "roleTitle", "message", "newScore", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/profiles/{userId}": {
+      "schema": "UserProfile",
+      "description": "Private per-user SkillGap Radar workspace settings, notes, overrides, and bookmarks."
+    },
+    "/scans/{scanId}": {
+      "schema": "ResumeScan",
+      "description": "Private resume analysis snapshots queried by ownerId."
+    },
+    "/activities/{activityId}": {
+      "schema": "StudyActivity",
+      "description": "Private study milestone events queried by ownerId."
+    }
+  }
+}

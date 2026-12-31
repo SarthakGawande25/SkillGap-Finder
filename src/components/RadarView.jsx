@@ -81,6 +81,8 @@ export default function RadarView({
   onToggleBookmark,
   onNavigate,
   onOpenQuiz,
+  onOpenConceptQuiz,
+  onOpenCompare,
   onSetSkillStatus,
   onResetOverrides,
 }) {
@@ -154,7 +156,16 @@ export default function RadarView({
                 className="btn-tactile inline-flex h-12 items-center gap-2 rounded-2xl bg-[#F25C3B] px-6 text-sm font-bold text-white shadow-lg shadow-[#F25C3B]/25 hover:bg-[#DC4828]"
               >
                 <Sparkles className="h-4.5 w-4.5" />
-                Start Quick Skill Check
+                Flashcards
+              </button>
+
+              <button
+                id="hero-concept-quiz"
+                type="button"
+                onClick={onOpenConceptQuiz}
+                className="btn-tactile inline-flex h-12 items-center gap-2 rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white shadow-lg shadow-[#059669]/25 hover:bg-[#047857]"
+              >
+                Concept Quiz
               </button>
 
               <button
@@ -165,6 +176,15 @@ export default function RadarView({
               >
                 <FileSearch className="h-4 w-4 text-[#34D399]" />
                 Scan Resume
+              </button>
+
+              <button
+                id="hero-compare-tracks"
+                type="button"
+                onClick={onOpenCompare}
+                className="btn-tactile inline-flex h-12 items-center gap-2 rounded-2xl border border-white/30 bg-white/12 px-5 text-sm font-semibold text-white backdrop-blur-md hover:bg-white/22"
+              >
+                Compare Tracks
               </button>
             </div>
 

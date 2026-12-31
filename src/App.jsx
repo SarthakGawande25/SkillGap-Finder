@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Star } from 'lucide-react';
+import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
+import { CheckCircle2, Star, ExternalLink, X } from 'lucide-react';
 import Navbar from './components/Navbar';
 import RadarView from './components/RadarView';
 import AnalyzeView from './components/AnalyzeView';
@@ -7,6 +8,9 @@ import RoadmapView from './components/RoadmapView';
 import ResourcesView from './components/ResourcesView';
 import ProgressView from './components/ProgressView';
 import SkillDeckModal from './components/SkillDeckModal';
+import CommandPalette from './components/CommandPalette';
+import CompareTracksModal from './components/CompareTracksModal';
+import FocusTimer from './components/FocusTimer';
 import { JOB_ROLES } from './data/roles';
 import {
   analyzeResumeForRole,
@@ -14,30 +18,174 @@ import {
   generateRoadmapPhases,
 } from './utils/analyzer';
 import { loadPersistedState, savePersistedState } from './utils/storageAdapter';
+import { auth, googleProvider } from './firebase';
+import {
+  fetchUserWorkspace,
+  saveUserProfile,
+  createScanRecord,
+  deleteScanRecord,
+  createActivityRecord,
+  clearUserHistory,
+} from './utils/cloudSync';
 import studyWorkspaceBg from './assets/study-workspace-bg.jpg';
 
 const DEFAULT_ROLE_ID = 'fullstack-developer';
 
 export default function App() {
   const [state, setState] = useState(() => loadPersistedState(DEFAULT_ROLE_ID));
+  const [user, setUser] = useState(null);
+  const [syncStatus, setSyncStatus] = useState('idle'); // 'idle' | 'loading' | 'saving' | 'error'
+  const [authBanner, setAuthBanner] = useState(null);
+
   const [quizOpen, setQuizOpen] = useState(false);
+  const [quizMode, setQuizMode] = useState('flashcards');
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [timerOpen, setTimerOpen] = useState(false);
   const [toast, setToast] = useState(null);
+
   const toastTimer = useRef(null);
-
-  useEffect(() => {
-    savePersistedState(state);
-  }, [state]);
-
-  useEffect(() => {
-    return () => {
-      if (toastTimer.current) clearTimeout(toastTimer.current);
-    };
-  }, []);
+  const profileSaveTimer = useRef(null);
+  const hydratedUidRef = useRef(null);
 
   const showToast = (message, tone = 'emerald') => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
     setToast({ message, tone, id: Date.now() });
-    toastTimer.current = setTimeout(() => setToast(null), 2400);
+    toastTimer.current = setTimeout(() => setToast(null), 2600);
+  };
+
+  // Global keyboard shortcut: Cmd/Ctrl + K opens Command Palette
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Cleanup timers on unmount
+  useEffect(() => {
+    return () => {
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+      if (profileSaveTimer.current) clearTimeout(profileSaveTimer.current);
+    };
+  }, []);
+
+  // Always keep local fallback cache updated cleanly
+  useEffect(() => {
+    savePersistedState(state);
+  }, [state]);
+
+  // Listen to Firebase Auth state and load the user's private Firestore workspace
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (currentUser) => {
+      setUser(currentUser);
+      if (!currentUser) {
+        hydratedUidRef.current = null;
+        setSyncStatus('idle');
+        return;
+      }
+
+      setSyncStatus('loading');
+      try {
+        const { profile, scans, activities } = await fetchUserWorkspace(currentUser.uid);
+        hydratedUidRef.current = currentUser.uid;
+        setState((prev) => ({
+          ...prev,
+          ...(profile || {}),
+          history: scans.length > 0 ? scans : prev.history,
+          activityLog: activities.length > 0 ? activities : prev.activityLog,
+        }));
+        setSyncStatus('idle');
+        showToast('Cloud workspace synced', 'emerald');
+      } catch {
+        setSyncStatus('error');
+        showToast('Could not load cloud data', 'slate');
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  const {
+    activeRoleId,
+    customRole,
+    resumeText,
+    resumeMeta,
+    overridesByRole,
+    notes,
+    bookmarks: stateBookmarks,
+  } = state;
+
+  // Debounced Firestore profile sync when signed in and hydrated
+  useEffect(() => {
+    if (!user || hydratedUidRef.current !== user.uid) return undefined;
+    if (profileSaveTimer.current) clearTimeout(profileSaveTimer.current);
+    profileSaveTimer.current = setTimeout(async () => {
+      setSyncStatus('saving');
+      try {
+        await saveUserProfile(user.uid, {
+          activeRoleId,
+          customRole,
+          resumeText,
+          resumeMeta,
+          overridesByRole,
+          notes,
+          bookmarks: stateBookmarks,
+        });
+        setSyncStatus('idle');
+      } catch {
+        setSyncStatus('error');
+      }
+    }, 600);
+    return () => clearTimeout(profileSaveTimer.current);
+  }, [
+    user,
+    activeRoleId,
+    customRole,
+    resumeText,
+    resumeMeta,
+    overridesByRole,
+    notes,
+    stateBookmarks,
+  ]);
+
+  const handleSignIn = async () => {
+    setAuthBanner(null);
+    const standaloneUrl = new URL(window.location.href);
+    if (standaloneUrl.hostname === '127.0.0.1') {
+      standaloneUrl.hostname = 'localhost';
+      window.location.replace(standaloneUrl.toString());
+      return;
+    }
+
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      const code = err?.code || '';
+      if (
+        window.self !== window.top ||
+        code === 'auth/popup-blocked' ||
+        code === 'auth/popup-closed-by-user' ||
+        code === 'auth/cancelled-popup-request' ||
+        code === 'auth/unauthorized-domain'
+      ) {
+        setAuthBanner({
+          url: standaloneUrl.toString(),
+          message: 'Open in a standalone browser tab to complete Google Sign-In.',
+        });
+      } else {
+        showToast('Sign-in failed. Please try again.', 'slate');
+      }
+    }
+  };
+
+  const handleSignOut = async () => {
+    await signOut(auth);
+    hydratedUidRef.current = null;
+    showToast('Signed out', 'slate');
   };
 
   const activeRole = useMemo(() => {
@@ -74,6 +222,16 @@ export default function App() {
   const navigate = (viewId) => {
     setState((prev) => ({ ...prev, activeView: viewId }));
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openFlashcards = () => {
+    setQuizMode('flashcards');
+    setQuizOpen(true);
+  };
+
+  const openConceptQuiz = () => {
+    setQuizMode('quiz');
+    setQuizOpen(true);
   };
 
   const handleSelectRole = (roleId) => {
@@ -113,7 +271,7 @@ export default function App() {
     );
   };
 
-  const handleRunAnalysis = ({ role, text, sourceLabel, fileName }) => {
+  const handleRunAnalysis = async ({ role, text, sourceLabel, fileName }) => {
     const base = analyzeResumeForRole(text, role);
     const roleOverrides = state.overridesByRole[role.id] || {};
     const freshMetrics = computeReadinessMetrics(base, roleOverrides);
@@ -141,15 +299,27 @@ export default function App() {
         source: sourceLabel,
         updatedAt: new Date().toISOString(),
       },
-      history: [...prev.history, snapshot],
+      history: [snapshot, ...prev.history],
     }));
-    showToast(`Saved ${role.shortTitle || role.title} scan (${freshMetrics.score}%)`, 'emerald');
+
+    if (user) {
+      try {
+        await createScanRecord(user.uid, snapshot);
+        showToast(`Saved ${role.shortTitle || role.title} scan to cloud (${freshMetrics.score}%)`, 'emerald');
+      } catch {
+        showToast('Saved locally — cloud sync failed', 'amber');
+      }
+    } else {
+      showToast(`Scan ready (${freshMetrics.score}%) · Sign in to sync`, 'emerald');
+    }
+
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleSetSkillStatus = (skillId, nextStatus, { silent = false } = {}) => {
     const skillObj = activeRole.skills.find((s) => s.id === skillId);
     const skillName = skillObj ? skillObj.name : skillId;
+    let createdEntry = null;
 
     setState((prev) => {
       const roleObj =
@@ -168,7 +338,7 @@ export default function App() {
         missing: `Reset "${skillName}"`,
       };
 
-      const logEntry = {
+      createdEntry = {
         id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         timestamp: new Date().toISOString(),
         type: nextStatus,
@@ -183,9 +353,13 @@ export default function App() {
           ...prev.overridesByRole,
           [roleObj.id]: updatedRoleOverrides,
         },
-        activityLog: [...prev.activityLog, logEntry],
+        activityLog: [createdEntry, ...prev.activityLog],
       };
     });
+
+    if (user && createdEntry) {
+      createActivityRecord(user.uid, createdEntry).catch(() => {});
+    }
 
     if (!silent) {
       if (nextStatus === 'matched') {
@@ -219,11 +393,14 @@ export default function App() {
     }));
   };
 
-  const handleDeleteSnapshot = (snapshotId) => {
+  const handleDeleteSnapshot = async (snapshotId) => {
     setState((prev) => ({
       ...prev,
       history: prev.history.filter((h) => h.id !== snapshotId),
     }));
+    if (user) {
+      deleteScanRecord(snapshotId).catch(() => {});
+    }
   };
 
   const handleActivateRoleFromHistory = (snapshot) => {
@@ -240,12 +417,17 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleClearHistory = () => {
+  const handleClearHistory = async () => {
+    const scanIds = state.history.map((h) => h.id);
+    const activityIds = state.activityLog.map((a) => a.id);
     setState((prev) => ({
       ...prev,
       history: [],
       activityLog: [],
     }));
+    if (user) {
+      clearUserHistory(user.uid, scanIds, activityIds).catch(() => {});
+    }
   };
 
   return (
@@ -273,8 +455,39 @@ export default function App() {
         <Navbar
           activeView={state.activeView}
           onNavigate={navigate}
-          onOpenQuiz={() => setQuizOpen(true)}
+          onOpenQuiz={openFlashcards}
+          onOpenPalette={() => setPaletteOpen(true)}
+          onToggleTimer={() => setTimerOpen((t) => !t)}
+          timerOpen={timerOpen}
+          user={user}
+          syncStatus={syncStatus}
+          onSignIn={handleSignIn}
+          onSignOut={handleSignOut}
         />
+
+        {/* Standalone browser sign-in fallback when embedded or popup blocked */}
+        {authBanner && (
+          <div className="no-print flex items-center justify-center gap-3 bg-[#FFFBEB] px-4 py-2.5 text-xs font-semibold text-[#92400E] border-b border-[#FDE68A]">
+            <span>{authBanner.message}</span>
+            <a
+              href={authBanner.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 rounded-full bg-[#F59E0B] px-3 py-1 font-bold text-white hover:bg-[#D97706]"
+            >
+              Open in Browser to Sign In
+              <ExternalLink className="h-3 w-3" />
+            </a>
+            <button
+              type="button"
+              onClick={() => setAuthBanner(null)}
+              aria-label="Dismiss"
+              className="rounded p-0.5 hover:bg-[#FDE68A]/50"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
 
         <main className="flex-1 pb-16">
           {state.activeView === 'dashboard' && (
@@ -288,7 +501,9 @@ export default function App() {
               bookmarks={bookmarks}
               onToggleBookmark={handleToggleBookmark}
               onNavigate={navigate}
-              onOpenQuiz={() => setQuizOpen(true)}
+              onOpenQuiz={openFlashcards}
+              onOpenConceptQuiz={openConceptQuiz}
+              onOpenCompare={() => setCompareOpen(true)}
               onSetSkillStatus={handleSetSkillStatus}
               onResetOverrides={handleResetOverrides}
             />
@@ -318,7 +533,7 @@ export default function App() {
               notes={state.notes}
               onToggleSkillComplete={handleToggleSkillComplete}
               onUpdateNote={handleUpdateNote}
-              onOpenQuiz={() => setQuizOpen(true)}
+              onOpenQuiz={openFlashcards}
             />
           )}
 
@@ -345,25 +560,61 @@ export default function App() {
           )}
         </main>
 
-        {/* Clean minimal footer */}
         <footer className="no-print border-t border-[#E4E8E3] bg-white/85 py-5">
           <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 text-xs text-[#647569] sm:flex-row sm:px-6 lg:px-8">
             <p className="font-bold text-[#0C261D]">
               SkillGap<span className="text-[#F25C3B]">.</span> Interactive Career Learning
             </p>
-            <p>Built with open resources from MIT OCW, Harvard CS50, MDN &amp; roadmap.sh</p>
+            <p>
+              {user
+                ? 'Synced securely to your private Firestore database'
+                : 'Sign in with Google anytime to sync progress to the cloud'}
+            </p>
           </div>
         </footer>
       </div>
 
-      {/* Interactive 3D Flashcard Skill Check Modal */}
+      {/* Interactive Flashcards & Concept Quiz Modal */}
       <SkillDeckModal
+        key={`${quizOpen}-${quizMode}`}
         open={quizOpen}
+        initialMode={quizMode}
         onClose={() => setQuizOpen(false)}
         role={activeRole}
         skills={activeRole.skills}
         onRateSkill={(id, status) => handleSetSkillStatus(id, status, { silent: true })}
         onGoToRoadmap={() => navigate('roadmap')}
+      />
+
+      {/* Command Palette (⌘K / Ctrl+K) */}
+      <CommandPalette
+        key={paletteOpen ? 'palette-open' : 'palette-closed'}
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        onNavigate={navigate}
+        onSelectRole={handleSelectRole}
+        onOpenQuiz={openFlashcards}
+        onOpenCompare={() => setCompareOpen(true)}
+        onOpenTimer={() => setTimerOpen(true)}
+      />
+
+      {/* Side-by-Side Track Comparator */}
+      <CompareTracksModal
+        open={compareOpen}
+        onClose={() => setCompareOpen(false)}
+        roles={JOB_ROLES}
+        initialLeftId={activeRole.id}
+        onSelectTrack={(id) => {
+          handleSelectRole(id);
+          showToast('Switched learning track', 'emerald');
+        }}
+      />
+
+      {/* Floating Study Focus Timer */}
+      <FocusTimer
+        open={timerOpen}
+        onClose={() => setTimerOpen(false)}
+        onComplete={(msg) => showToast(msg, 'amber')}
       />
 
       {/* Pop-color Toast Feedback */}
