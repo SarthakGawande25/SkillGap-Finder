@@ -228,15 +228,19 @@ export default function RoadmapView({
                 const accent = PHASE_ACCENTS[phase.accent] || PHASE_ACCENTS.medium;
                 return (
                   <div key={phase.id} className="relative">
-                    {/* Phase Header Node */}
-                    <div className="flex items-center gap-3">
+                    {/* Phase Header Node with Time Estimate */}
+                    <div className="flex flex-wrap items-center gap-2.5">
                       <span
                         className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border-2 px-3.5 text-xs font-extrabold ${accent.pill}`}
                       >
                         <span className={`h-2 w-2 rounded-full ${accent.dot}`} />
                         {phase.label}: {phase.title}
                       </span>
-                      <span className="h-0.5 flex-1 bg-[#E5E8E3]" />
+                      <span className="inline-flex items-center gap-1 rounded-full border border-[#DCE2DA] bg-white px-2.5 py-1 text-[11px] font-bold text-[#3C4F43] tabular-nums">
+                        <Clock className="h-3 w-3 text-[#059669]" />
+                        {phase.timeEstimate}
+                      </span>
+                      <span className="hidden h-0.5 flex-1 bg-[#E5E8E3] sm:block" />
                     </div>
 
                     {/* Connected Branch Nodes */}
@@ -301,6 +305,33 @@ export default function RoadmapView({
                         );
                       })}
                     </div>
+
+                    {phase.proofProject && (
+                      <div className="ml-4 mt-2.5 border-l-2 border-dashed border-[#CBD4CC] pl-5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const key = `${activeRole.id}:${phase.proofProject.id}`;
+                            onUpdateNote(key, notes[key] === 'done' ? '' : 'done');
+                          }}
+                          className={`flex w-full items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-left text-xs transition-colors ${
+                            notes[`${activeRole.id}:${phase.proofProject.id}`] === 'done'
+                              ? 'border-[#6EE7B7] bg-[#ECFDF5] text-[#065F46]'
+                              : 'border-[#99F6E4] bg-[#F0FDFA]/80 text-[#0F766E] hover:border-[#0D9488]'
+                          }`}
+                        >
+                          {notes[`${activeRole.id}:${phase.proofProject.id}`] === 'done' ? (
+                            <CheckSquare className="mt-0.5 h-4 w-4 shrink-0 text-[#059669]" />
+                          ) : (
+                            <Square className="mt-0.5 h-4 w-4 shrink-0" />
+                          )}
+                          <span>
+                            <strong className="font-extrabold">Proof Project:</strong>{' '}
+                            {phase.proofProject.title}
+                          </span>
+                        </button>
+                      </div>
+                    )}
 
                     {pIdx < roadmapPhases.length - 1 && (
                       <div className="ml-4 h-5 border-l-2 border-dashed border-[#CBD4CC]" />
@@ -420,14 +451,20 @@ export default function RoadmapView({
 
             return (
               <section key={phase.id} className="space-y-3.5">
-                <div className="flex items-center gap-2.5">
-                  <span
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 text-[11px] font-bold ${accent.pill}`}
-                  >
-                    <span className={`h-2 w-2 rounded-full ${accent.dot}`} />
-                    {phase.label}
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 text-[11px] font-bold ${accent.pill}`}
+                    >
+                      <span className={`h-2 w-2 rounded-full ${accent.dot}`} />
+                      {phase.label}
+                    </span>
+                    <h2 className="text-lg font-bold text-[#0C261D]">{phase.title}</h2>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE2DA] bg-white px-3 py-1 text-xs font-bold text-[#3C4F43] tabular-nums">
+                    <Clock className="h-3.5 w-3.5 text-[#059669]" />
+                    {phase.timeEstimate} self-paced
                   </span>
-                  <h2 className="text-lg font-bold text-[#0C261D]">{phase.title}</h2>
                 </div>
 
                 {phase.skills.length === 0 ? (
@@ -477,8 +514,13 @@ export default function RoadmapView({
                                   >
                                     {skill.name}
                                   </h3>
-                                  <p className="mt-0.5 text-xs font-medium text-[#6B7C70]">
-                                    {skill.category}
+                                  <p className="mt-0.5 text-xs font-medium text-[#6B7C70] tabular-nums">
+                                    {skill.category} ·{' '}
+                                    {isDone
+                                      ? 'Completed'
+                                      : skill.status === 'partial'
+                                        ? `~${skill.estHours} hrs left (partial)`
+                                        : `~${skill.estHours} hrs est.`}
                                   </p>
                                 </div>
                               </button>
@@ -538,6 +580,52 @@ export default function RoadmapView({
                         </article>
                       );
                     })}
+                  </div>
+                )}
+
+                {phase.proofProject && (
+                  <div className="rounded-2xl border-2 border-[#DCE5E3] bg-[#F0FDFA]/70 p-4">
+                    <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const key = `${activeRole.id}:${phase.proofProject.id}`;
+                          onUpdateNote(key, notes[key] === 'done' ? '' : 'done');
+                        }}
+                        className="flex items-start gap-2.5 text-left"
+                        aria-pressed={notes[`${activeRole.id}:${phase.proofProject.id}`] === 'done'}
+                      >
+                        <span className="mt-0.5 shrink-0 text-[#0D9488]">
+                          {notes[`${activeRole.id}:${phase.proofProject.id}`] === 'done' ? (
+                            <CheckSquare className="h-5 w-5 text-[#059669]" strokeWidth={2.2} />
+                          ) : (
+                            <Square className="h-5 w-5" strokeWidth={2} />
+                          )}
+                        </span>
+                        <div>
+                          <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#0F766E]">
+                            {phase.label} Proof Project
+                          </p>
+                          <h3 className="text-sm font-bold text-[#0C261D]">
+                            {phase.proofProject.title}
+                          </h3>
+                          <p className="mt-1 text-xs leading-relaxed text-[#425A55]">
+                            {phase.proofProject.deliverable}
+                          </p>
+                        </div>
+                      </button>
+                      <span
+                        className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold ${
+                          notes[`${activeRole.id}:${phase.proofProject.id}`] === 'done'
+                            ? 'bg-[#059669] text-white'
+                            : 'bg-white text-[#0F766E]'
+                        }`}
+                      >
+                        {notes[`${activeRole.id}:${phase.proofProject.id}`] === 'done'
+                          ? 'Completed'
+                          : 'To Build'}
+                      </span>
+                    </div>
                   </div>
                 )}
               </section>

@@ -3,6 +3,7 @@ import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import {
   SKILL_CATEGORIES,
   SKILL_LIBRARY,
+  SKILL_STUDY_HOURS,
   WEIGHT_VALUES,
   STATUS_MULTIPLIERS,
 } from '../data/roles';
@@ -39,6 +40,58 @@ function countMatches(text, terms) {
   }
 
   return { count, matchedTerms };
+}
+
+/**
+ * Splits resume or JD text into readable, numbered lines for transparent
+ * quote attribution — even when extracted from a dense PDF paragraph.
+ */
+function splitIntoEvidenceLines(rawText) {
+  const cleaned = (rawText || '')
+    .replace(/\u00a0/g, ' ')
+    .replace(/[–—]/g, '-')
+    .replace(/\r\n/g, '\n');
+
+  const rawLines = cleaned
+    .split(/\n|[•▪◦●►]+/)
+    .map((line) => line.replace(/\s+/g, ' ').trim())
+    .filter((line) => line.length >= 2);
+
+  // If a PDF collapsed everything onto 1-2 giant lines, split on sentence boundaries
+  const result = [];
+  rawLines.forEach((line) => {
+    if (line.length > 260) {
+      const parts = line
+        .split(/(?<=[.!?])\s+/)
+        .map((p) => p.trim())
+        .filter((p) => p.length >= 2);
+      result.push(...parts);
+    } else {
+      result.push(line);
+    }
+  });
+
+  return result.map((text, idx) => ({
+    lineNumber: idx + 1,
+    text,
+    lower: text.toLowerCase(),
+  }));
+}
+
+function findMatchingLines(lines, terms, maxLines = 2) {
+  const hits = [];
+  for (const line of lines) {
+    const lineResult = countMatches(line.lower, terms);
+    if (lineResult.count > 0) {
+      hits.push({
+        lineNumber: line.lineNumber,
+        text: line.text.length > 165 ? `${line.text.slice(0, 162).trim()}…` : line.text,
+        terms: lineResult.matchedTerms.slice(0, 3),
+      });
+      if (hits.length >= maxLines) break;
+    }
+  }
+  return hits;
 }
 
 /**
@@ -84,13 +137,25 @@ export async function extractTextFromFile(file) {
       for (let pageNum = 1; pageNum <= pdf.numPages; pageNum += 1) {
         const page = await pdf.getPage(pageNum);
         const textContent = await page.getTextContent();
-        const pageText = textContent.items
-          .map((item) => ('str' in item ? item.str : ''))
-          .join(' ');
-        pages.push(pageText);
+        // Preserve line breaks when PDF items jump vertically (y coordinate changes)
+        let lastY = null;
+        const lines = [];
+        let current = [];
+        for (const item of textContent.items) {
+          if (!('str' in item)) continue;
+          const y = item.transform ? Math.round(item.transform[5]) : null;
+          if (lastY !== null && y !== null && Math.abs(y - lastY) > 4) {
+            if (current.length) lines.push(current.join(' ').trim());
+            current = [];
+          }
+          if (item.str.trim()) current.push(item.str.trim());
+          if (y !== null) lastY = y;
+        }
+        if (current.length) lines.push(current.join(' ').trim());
+        pages.push(lines.filter(Boolean).join('\n'));
       }
 
-      const fullText = pages.join('\n\n').replace(/[ \t]+/g, ' ').trim();
+      const fullText = pages.join('\n\n').trim();
       if (!fullText || fullText.length < 25) {
         throw new Error(
           'This PDF seems to be image-based or contains no selectable text. Please paste your resume text or upload a .txt file instead.'
@@ -111,45 +176,51 @@ export async function extractTextFromFile(file) {
 }
 
 /**
- * Dynamically extracts a custom target role object from any pasted Job Description.
+ * Dynamically extracts a custom target role object from any pasted Job Description,
+ * capturing verbatim snippet lines and the reason for each priority rating.
  */
 export function buildCustomRoleFromJD(jdText, customTitle = 'Custom Target Role') {
   const normalized = normalizeText(jdText).toLowerCase();
+  const lines = splitIntoEvidenceLines(jdText);
   const detected = [];
 
   for (const skill of Object.values(SKILL_LIBRARY)) {
     const exactResult = countMatches(normalized, skill.aliases);
     if (exactResult.count > 0) {
+      const jdMatches = findMatchingLines(lines, skill.aliases, 1);
+      const jdSnippet = jdMatches[0]?.text || '';
+      const snippetLower = jdSnippet.toLowerCase();
+
       let weight = 'Medium';
-      if (exactResult.count >= 3) {
+      let weightReason = 'Mentioned in posting';
+
+      if (/(required|must have|must-have|strong|proficient|essential|core)/.test(snippetLower)) {
         weight = 'Critical';
-      } else if (exactResult.count === 2) {
+        weightReason = 'Marked required / core in JD';
+      } else if (exactResult.count >= 3) {
+        weight = 'Critical';
+        weightReason = `Repeated ${exactResult.count}× in JD`;
+      } else if (/(preferred|nice to have|bonus|plus|hands-on|familiar)/.test(snippetLower)) {
+        weight = 'Medium';
+        weightReason = 'Listed as preferred / bonus';
+      } else if (exactResult.count === 2 || /(experience|solid|working knowledge)/.test(snippetLower)) {
         weight = 'High';
-      } else {
-        // Check proximity to requirement keywords
-        const firstHit = exactResult.matchedTerms[0];
-        const idx = normalized.indexOf(firstHit.toLowerCase());
-        const snippet = normalized.slice(Math.max(0, idx - 60), idx + firstHit.length + 60);
-        if (/(required|must have|strong|proficient|experience with|essential|core)/.test(snippet)) {
-          weight = 'Critical';
-        } else if (/(preferred|hands-on|solid|knowledge of|familiar)/.test(snippet)) {
-          weight = 'High';
-        }
+        weightReason = exactResult.count === 2 ? 'Mentioned 2× in JD' : 'Highlighted experience';
       }
 
       detected.push({
         ...skill,
         weight,
+        weightReason,
         jdMentions: exactResult.count,
+        jdSnippet,
       });
     }
   }
 
-  // Sort by importance so custom role cards are cleanly ordered
   const weightRank = { Critical: 0, High: 1, Medium: 2 };
   detected.sort((a, b) => weightRank[a.weight] - weightRank[b.weight] || b.jdMentions - a.jdMentions);
 
-  // Pick 2 practical mini-projects tailored to the top skills found in the JD
   const topIds = detected.slice(0, 6).map((s) => s.id);
   const projectA = {
     title: `${customTitle} Core Portfolio Build`,
@@ -172,7 +243,7 @@ export function buildCustomRoleFromJD(jdText, customTitle = 'Custom Target Role'
     id: 'custom-jd',
     title: customTitle.trim() || 'Custom Target Role',
     shortTitle: (customTitle.trim() || 'Custom JD').slice(0, 18),
-    summary: `Dynamically extracted ${detected.length} technical skills from your pasted job description.`,
+    summary: `Extracted ${detected.length} skills directly from your pasted job posting.`,
     level: 'Custom JD',
     isCustom: true,
     skills: detected,
@@ -181,39 +252,53 @@ export function buildCustomRoleFromJD(jdText, customTitle = 'Custom Target Role'
 }
 
 /**
- * Evaluates a resume string against a role definition using synonym normalization
- * and returns transparent match evidence per skill.
+ * Evaluates a resume against a role definition using synonym normalization
+ * and returns exact verbatim resume line quotes for transparent score explanations.
  */
 export function analyzeResumeForRole(resumeText, role) {
   const normalized = normalizeText(resumeText).toLowerCase();
+  const lines = splitIntoEvidenceLines(resumeText);
   const hasResume = normalized.length >= 20;
 
-  const skillResults = (role?.skills || []).map((skill) => {
+  return (role?.skills || []).map((skill) => {
+    const sampleKeywords = (skill.aliases || []).slice(0, 4);
+
     if (!hasResume) {
       return {
         ...skill,
         detectedStatus: 'missing',
         evidence: 'No resume analyzed yet',
+        evidenceLines: [],
+        matchedTerms: [],
+        missingHint: `Look for terms like: ${sampleKeywords.join(', ')}`,
         mentions: 0,
       };
     }
 
     const exact = countMatches(normalized, skill.aliases || []);
     if (exact.count > 0) {
+      const evidenceLines = findMatchingLines(lines, skill.aliases || [], 2);
       return {
         ...skill,
         detectedStatus: 'matched',
         evidence: `Found "${exact.matchedTerms.slice(0, 2).join('", "')}" (${exact.count}×)`,
+        evidenceLines,
+        matchedTerms: exact.matchedTerms,
+        missingHint: '',
         mentions: exact.count,
       };
     }
 
     const partial = countMatches(normalized, skill.partialTerms || []);
     if (partial.count > 0) {
+      const evidenceLines = findMatchingLines(lines, skill.partialTerms || [], 2);
       return {
         ...skill,
         detectedStatus: 'partial',
-        evidence: `Related context: "${partial.matchedTerms[0]}"`,
+        evidence: `Adjacent match: "${partial.matchedTerms[0]}"`,
+        evidenceLines,
+        matchedTerms: partial.matchedTerms,
+        missingHint: `To earn full credit, explicitly show: ${sampleKeywords.slice(0, 3).join(', ')}`,
         mentions: partial.count,
       };
     }
@@ -221,24 +306,29 @@ export function analyzeResumeForRole(resumeText, role) {
     return {
       ...skill,
       detectedStatus: 'missing',
-      evidence: 'Not detected in resume',
+      evidence: 'Not found in resume',
+      evidenceLines: [],
+      matchedTerms: [],
+      missingHint: `Missing from resume. Expected keywords: ${sampleKeywords.slice(0, 3).join(', ')}`,
       mentions: 0,
     };
   });
-
-  return skillResults;
 }
 
 /**
  * Combines base detected statuses with user overrides (Mark as Learned / In Progress / Missing)
- * and computes overall score, counts, and 4-category radar chart data.
+ * and computes overall weighted score, per-skill earned points, counts, and 4-category radar data.
  */
 export function computeReadinessMetrics(baseResults, overrides = {}) {
   const items = baseResults.map((skill) => {
     const status = overrides[skill.id] || skill.detectedStatus || 'missing';
+    const maxPoints = WEIGHT_VALUES[skill.weight] || 1;
+    const earnedPoints = maxPoints * (STATUS_MULTIPLIERS[status] ?? 0);
     return {
       ...skill,
       status,
+      maxPoints,
+      earnedPoints,
       isOverridden: Boolean(overrides[skill.id]),
     };
   });
@@ -253,17 +343,14 @@ export function computeReadinessMetrics(baseResults, overrides = {}) {
   }, {});
 
   for (const item of items) {
-    const w = WEIGHT_VALUES[item.weight] || 1;
-    const mult = STATUS_MULTIPLIERS[item.status] ?? 0;
-
-    earnedWeight += w * mult;
-    totalWeight += w;
+    earnedWeight += item.earnedPoints;
+    totalWeight += item.maxPoints;
     counts[item.status] = (counts[item.status] || 0) + 1;
 
     const bucket = categoryBuckets[item.category];
     if (bucket) {
-      bucket.earned += w * mult;
-      bucket.total += w;
+      bucket.earned += item.earnedPoints;
+      bucket.total += item.maxPoints;
       bucket[item.status] += 1;
       bucket.skillCount += 1;
     }
@@ -286,6 +373,8 @@ export function computeReadinessMetrics(baseResults, overrides = {}) {
               : 'Workflow',
       current,
       required: bucket.total > 0 ? 100 : 0,
+      earnedPoints: bucket.earned,
+      totalPoints: bucket.total,
       hasSkills: bucket.total > 0,
       matched: bucket.matched,
       partial: bucket.partial,
@@ -306,24 +395,76 @@ export function computeReadinessMetrics(baseResults, overrides = {}) {
   return {
     items: sortedItems,
     score,
+    earnedWeight,
+    totalWeight,
     counts,
     totalSkills: items.length,
     radarData,
   };
 }
 
+function formatHourRange(hours) {
+  if (hours <= 0) return 'Done';
+  const low = Math.max(2, Math.round(hours * 0.8));
+  const high = Math.max(low + 2, Math.round(hours * 1.15));
+  if (high >= 40) {
+    const weeksLow = Math.max(1, Math.floor(low / 10));
+    const weeksHigh = Math.max(weeksLow + 1, Math.ceil(high / 10));
+    return `~${weeksLow}–${weeksHigh} weeks (${low}–${high} hrs)`;
+  }
+  return `~${low}–${high} hrs`;
+}
+
+function buildPhaseProofProject(phaseLabel, skills, roleTitle) {
+  const focus = skills.slice(0, 3);
+  if (focus.length === 0) return null;
+  const focusNames = focus.map((s) => s.name);
+
+  if (phaseLabel === 'Phase 1') {
+    return {
+      id: 'proof-phase-1',
+      title: `Core Foundations Mini-Build (${roleTitle})`,
+      deliverable: `Build a small, working GitHub project demonstrating ${focusNames.join(', ')} with a concise README explaining what problem it solves and how to run it locally.`,
+      checklist: focus.map((s) => `Apply ${s.name} in working code or documented lab notes`),
+    };
+  }
+  if (phaseLabel === 'Phase 2') {
+    return {
+      id: 'proof-phase-2',
+      title: `Applied Feature & Testing Upgrade`,
+      deliverable: `Extend your Phase 1 project (or create a focused prototype) to integrate ${focusNames.join(', ')} plus verifiable test results or screenshots.`,
+      checklist: focus.map((s) => `Verify ${s.name} works end-to-end with evidence in your repo`),
+    };
+  }
+  return {
+    id: 'proof-phase-3',
+    title: `Polish, Deploy & Write Case Study`,
+    deliverable: `Round out your portfolio with ${focusNames.join(', ')}, deploy a live demo or recorded walkthrough, and publish a 1-page architecture summary.`,
+    checklist: focus.map((s) => `Document how you used ${s.name} and key trade-offs`),
+  };
+}
+
 /**
- * Generates a 3-phase actionable learning roadmap strictly from skills that were
- * initially missing/partial (keeping newly completed ones visible so users can check/uncheck).
+ * Generates a 3-phase actionable learning roadmap with self-paced time estimates,
+ * free resources, and a dedicated proof-of-skill mini-project per phase.
  */
-export function generateRoadmapPhases(baseResults, overrides = {}) {
+export function generateRoadmapPhases(baseResults, overrides = {}, roleTitle = 'Target Role') {
   const gapSkills = baseResults
     .filter((skill) => skill.detectedStatus !== 'matched' || overrides[skill.id])
     .map((skill) => {
       const currentStatus = overrides[skill.id] || skill.detectedStatus;
+      const baseHours = SKILL_STUDY_HOURS[skill.id] || 10;
+      const estHours =
+        currentStatus === 'matched'
+          ? 0
+          : currentStatus === 'partial'
+            ? Math.max(3, Math.round(baseHours * 0.5))
+            : baseHours;
       return {
         ...skill,
         status: currentStatus,
+        baseHours,
+        estHours,
       };
     });
 
@@ -334,35 +475,47 @@ export function generateRoadmapPhases(baseResults, overrides = {}) {
     );
   };
 
-  const phase1 = sortSkills(gapSkills.filter((s) => s.weight === 'Critical'));
-  const phase2 = sortSkills(gapSkills.filter((s) => s.weight === 'High'));
-  const phase3 = sortSkills(gapSkills.filter((s) => s.weight === 'Medium'));
+  const buildPhase = (id, label, title, subtitle, accent, rawList) => {
+    const skills = sortSkills(rawList);
+    const remainingHours = skills.reduce((sum, s) => sum + s.estHours, 0);
+    return {
+      id,
+      label,
+      title,
+      subtitle,
+      accent,
+      skills,
+      remainingHours,
+      timeEstimate: formatHourRange(remainingHours),
+      proofProject: buildPhaseProofProject(label, skills, roleTitle),
+    };
+  };
 
   return [
-    {
-      id: 'phase-1',
-      label: 'Phase 1',
-      title: 'Critical Gaps',
-      subtitle: 'Highest priority concepts for core readiness. Start studying here first.',
-      accent: 'critical',
-      skills: phase1,
-    },
-    {
-      id: 'phase-2',
-      label: 'Phase 2',
-      title: 'High-Impact Skills',
-      subtitle: 'Important applied skills that build depth across your target track.',
-      accent: 'high',
-      skills: phase2,
-    },
-    {
-      id: 'phase-3',
-      label: 'Phase 3',
-      title: 'Polish & Projects',
-      subtitle: 'Round out your understanding and apply everything in portfolio builds.',
-      accent: 'medium',
-      skills: phase3,
-    },
+    buildPhase(
+      'phase-1',
+      'Phase 1',
+      'Critical Gaps',
+      'Highest weight toward your score and core screening requirements.',
+      'critical',
+      gapSkills.filter((s) => s.weight === 'Critical')
+    ),
+    buildPhase(
+      'phase-2',
+      'Phase 2',
+      'High-Impact Skills',
+      'Applied engineering depth that turns a passable profile into a strong match.',
+      'high',
+      gapSkills.filter((s) => s.weight === 'High')
+    ),
+    buildPhase(
+      'phase-3',
+      'Phase 3',
+      'Polish & Projects',
+      'Secondary tools and workflow polish to round out your portfolio.',
+      'medium',
+      gapSkills.filter((s) => s.weight === 'Medium')
+    ),
   ];
 }
 
@@ -380,10 +533,10 @@ export function generateMarkdownReport({ role, metrics, roadmapPhases, notes = {
     `# SkillGap Radar Report — ${role.title}`,
     ``,
     `- **Generated:** ${now}`,
-    `- **Status:** ${hasResume ? `${metrics.score}% match` : 'No resume / database records attached yet'}`,
+    `- **Status:** ${hasResume ? `${metrics.score}% match (${metrics.earnedWeight}/${metrics.totalWeight} weighted points)` : 'No resume / skill ratings saved yet'}`,
     ...(hasResume
       ? [
-          `- **Skill Breakdown:** ${metrics.counts.matched} Matched · ${metrics.counts.partial} Partial · ${metrics.counts.missing} Missing (of ${metrics.totalSkills} total)`,
+          `- **Skill Breakdown:** ${metrics.counts.matched} Matched · ${metrics.counts.partial} Partial · ${metrics.counts.missing} To Learn (of ${metrics.totalSkills} total)`,
         ]
       : []),
     ``,
@@ -393,11 +546,11 @@ export function generateMarkdownReport({ role, metrics, roadmapPhases, notes = {
     lines.push(
       `## Category Readiness`,
       ``,
-      `| Category | Current | Target | Matched | Partial | Missing |`,
+      `| Category | Current | Points | Matched | Partial | Missing |`,
       `| :--- | ---: | ---: | ---: | ---: | ---: |`,
       ...metrics.radarData.map(
         (d) =>
-          `| ${d.category} | ${d.current}% | ${d.required}% | ${d.matched} | ${d.partial} | ${d.missing} |`
+          `| ${d.category} | ${d.current}% | ${d.earnedPoints}/${d.totalPoints} | ${d.matched} | ${d.partial} | ${d.missing} |`
       ),
       ``
     );
@@ -406,9 +559,9 @@ export function generateMarkdownReport({ role, metrics, roadmapPhases, notes = {
   lines.push(`## Actionable Learning Roadmap`, ``);
 
   for (const phase of roadmapPhases) {
-    lines.push(`### ${phase.label}: ${phase.title}`);
+    lines.push(`### ${phase.label}: ${phase.title} (${phase.timeEstimate})`);
     if (phase.skills.length === 0) {
-      lines.push(`_No skills listed in this phase._`, ``);
+      lines.push(`_No remaining skills in this phase._`, ``);
       continue;
     }
     for (const skill of phase.skills) {
@@ -419,7 +572,12 @@ export function generateMarkdownReport({ role, metrics, roadmapPhases, notes = {
           : skill.status === 'partial'
             ? 'In Progress'
             : 'To Learn';
-      lines.push(`- [${check}] **${skill.name}** (${skill.weight} · ${statusLabel})`);
+      lines.push(`- [${check}] **${skill.name}** (${skill.weight} · ${statusLabel} · ~${skill.baseHours}h)`);
+      if (skill.evidenceLines?.length) {
+        lines.push(`  - Resume evidence (L${skill.evidenceLines[0].lineNumber}): "${skill.evidenceLines[0].text}"`);
+      } else if (skill.missingHint) {
+        lines.push(`  - ${skill.missingHint}`);
+      }
       if (skill.resources?.length) {
         const resLinks = skill.resources.map((r) => `[${r.label}](${r.url})`).join(' · ');
         lines.push(`  - Resources: ${resLinks}`);
@@ -428,15 +586,10 @@ export function generateMarkdownReport({ role, metrics, roadmapPhases, notes = {
         lines.push(`  - Notes: ${notes[skill.id].trim().replace(/\n+/g, ' ')}`);
       }
     }
+    if (phase.proofProject) {
+      lines.push(``, `**Proof Project:** ${phase.proofProject.title} — ${phase.proofProject.deliverable}`);
+    }
     lines.push(``);
-  }
-
-  if (role.projects?.length) {
-    lines.push(`## Recommended Portfolio Mini-Projects`, ``);
-    role.projects.forEach((p, idx) => {
-      lines.push(`### ${idx + 1}. ${p.title} (${p.difficulty})`);
-      lines.push(p.description, ``);
-    });
   }
 
   return lines.join('\n');

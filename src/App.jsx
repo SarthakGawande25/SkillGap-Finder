@@ -11,7 +11,7 @@ import SkillDeckModal from './components/SkillDeckModal';
 import CommandPalette from './components/CommandPalette';
 import CompareTracksModal from './components/CompareTracksModal';
 import FocusTimer from './components/FocusTimer';
-import { JOB_ROLES } from './data/roles';
+import { JOB_ROLES, SAMPLE_RESUME } from './data/roles';
 import {
   analyzeResumeForRole,
   computeReadinessMetrics,
@@ -119,9 +119,10 @@ export default function App() {
     bookmarks: stateBookmarks,
   } = state;
 
-  // Debounced Firestore profile sync when signed in and hydrated
+  // Debounced Firestore profile sync when signed in and hydrated (never sync temporary sample preview)
   useEffect(() => {
     if (!user || hydratedUidRef.current !== user.uid) return undefined;
+    if (resumeMeta?.isSample) return undefined;
     if (profileSaveTimer.current) clearTimeout(profileSaveTimer.current);
     profileSaveTimer.current = setTimeout(async () => {
       setSyncStatus('saving');
@@ -211,13 +212,40 @@ export default function App() {
   );
 
   const roadmapPhases = useMemo(
-    () => generateRoadmapPhases(baseResults, currentOverrides),
-    [baseResults, currentOverrides]
+    () => generateRoadmapPhases(baseResults, currentOverrides, activeRole.title),
+    [baseResults, currentOverrides, activeRole.title]
   );
 
   const hasResume = state.resumeText.trim().length >= 20;
+  const isSampleResume = Boolean(state.resumeMeta?.isSample && hasResume);
   const hasData = hasResume || Object.keys(currentOverrides).length > 0;
   const bookmarks = state.bookmarks || [];
+
+  const handleLoadSample = ({ stayOnPage = false } = {}) => {
+    setState((prev) => ({
+      ...prev,
+      activeView: stayOnPage ? prev.activeView : 'dashboard',
+      activeRoleId: prev.activeRoleId === 'custom-jd' && !prev.customRole ? DEFAULT_ROLE_ID : prev.activeRoleId,
+      resumeText: SAMPLE_RESUME,
+      resumeMeta: {
+        fileName: 'Sample_Resume_Priya.txt',
+        source: 'Sample Resume',
+        isSample: true,
+        updatedAt: new Date().toISOString(),
+      },
+    }));
+    showToast('Sample resume loaded — inspect score evidence below', 'amber');
+    if (!stayOnPage) window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleClearResume = () => {
+    setState((prev) => ({
+      ...prev,
+      resumeText: '',
+      resumeMeta: null,
+    }));
+    showToast('Cleared resume preview', 'slate');
+  };
 
   const navigate = (viewId) => {
     setState((prev) => ({ ...prev, activeView: viewId }));
@@ -271,10 +299,29 @@ export default function App() {
     );
   };
 
-  const handleRunAnalysis = async ({ role, text, sourceLabel, fileName }) => {
+  const handleRunAnalysis = async ({ role, text, sourceLabel, fileName, isSample = false }) => {
     const base = analyzeResumeForRole(text, role);
     const roleOverrides = state.overridesByRole[role.id] || {};
     const freshMetrics = computeReadinessMetrics(base, roleOverrides);
+
+    if (isSample) {
+      setState((prev) => ({
+        ...prev,
+        activeView: 'dashboard',
+        activeRoleId: role.id,
+        customRole: role.isCustom ? role : prev.customRole,
+        resumeText: text,
+        resumeMeta: {
+          fileName: fileName || 'Sample_Resume_Priya.txt',
+          source: 'Sample Resume',
+          isSample: true,
+          updatedAt: new Date().toISOString(),
+        },
+      }));
+      showToast(`Sample breakdown ready (${freshMetrics.score}%)`, 'amber');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
 
     const snapshot = {
       id: `scan-${Date.now()}`,
@@ -297,6 +344,7 @@ export default function App() {
       resumeMeta: {
         fileName: fileName || prev.resumeMeta?.fileName || null,
         source: sourceLabel,
+        isSample: false,
         updatedAt: new Date().toISOString(),
       },
       history: [snapshot, ...prev.history],
@@ -498,12 +546,16 @@ export default function App() {
               onSelectRole={handleSelectRole}
               metrics={metrics}
               hasData={hasData}
+              hasResume={hasResume}
+              isSampleResume={isSampleResume}
               bookmarks={bookmarks}
               onToggleBookmark={handleToggleBookmark}
               onNavigate={navigate}
               onOpenQuiz={openFlashcards}
               onOpenConceptQuiz={openConceptQuiz}
               onOpenCompare={() => setCompareOpen(true)}
+              onLoadSample={() => handleLoadSample({ stayOnPage: false })}
+              onClearResume={handleClearResume}
               onSetSkillStatus={handleSetSkillStatus}
               onResetOverrides={handleResetOverrides}
             />
@@ -518,9 +570,11 @@ export default function App() {
               resumeMeta={state.resumeMeta}
               jdText={state.jdText}
               jdTitle={state.jdTitle}
+              isSignedIn={Boolean(user)}
               onResumeChange={handleResumeChange}
               onJdChange={handleJdChange}
               onRunAnalysis={handleRunAnalysis}
+              onLoadSample={handleLoadSample}
             />
           )}
 

@@ -26,6 +26,12 @@ import {
   Coffee,
   Cpu,
   ShieldCheck,
+  Quote,
+  AlertCircle,
+  HelpCircle,
+  ChevronDown,
+  ChevronUp,
+  Trash2,
 } from 'lucide-react';
 import { EDUCATIONAL_PLATFORMS } from '../data/roles';
 import eduStudioHero from '../assets/edu-studio-hero.jpg';
@@ -61,10 +67,10 @@ function RadarTooltip({ active, payload }) {
     <div className="rounded-xl border border-[#DCE2DA] bg-white px-3.5 py-2.5 text-xs shadow-lg">
       <p className="font-bold text-[#0C261D]">{row.category}</p>
       <p className="mt-1 font-semibold text-[#059669] tabular-nums">
-        Your progress: {row.current}%
+        {row.current}% ({row.earnedPoints}/{row.totalPoints} pts)
       </p>
       <p className="text-[11px] text-[#5B6B60] tabular-nums">
-        {row.matched} learned · {row.partial} reviewing · {row.missing} new
+        {row.matched} matched · {row.partial} partial · {row.missing} missing
       </p>
     </div>
   );
@@ -77,17 +83,22 @@ export default function RadarView({
   onSelectRole,
   metrics,
   hasData,
+  hasResume,
+  isSampleResume,
   bookmarks,
   onToggleBookmark,
   onNavigate,
   onOpenQuiz,
   onOpenConceptQuiz,
   onOpenCompare,
+  onLoadSample,
+  onClearResume,
   onSetSkillStatus,
   onResetOverrides,
 }) {
   const [spot, setSpot] = useState({ x: 30, y: 40 });
   const [priorityFilter, setPriorityFilter] = useState('All');
+  const [showExplainDrawer, setShowExplainDrawer] = useState(false);
 
   const roleOptions = customRole ? [customRole, ...roles] : roles;
   const featuredSites = EDUCATIONAL_PLATFORMS.slice(0, 4);
@@ -117,7 +128,6 @@ export default function RadarView({
           alt="Students learning inside a bright emerald-and-oak university innovation studio"
           className="absolute inset-0 h-full w-full object-cover object-center"
         />
-        {/* Rich high-contrast editorial overlay keeping the sunlit studio vividly visible */}
         <div
           className="absolute inset-0"
           style={{
@@ -125,7 +135,6 @@ export default function RadarView({
               'linear-gradient(100deg, rgba(12,38,29,0.92) 0%, rgba(12,38,29,0.74) 48%, rgba(12,38,29,0.28) 100%)',
           }}
         />
-        {/* Interactive cursor-reactive warm emerald/coral spotlight */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 transition-opacity duration-300"
@@ -143,39 +152,39 @@ export default function RadarView({
             </h1>
 
             <p className="mt-4 max-w-xl text-base leading-relaxed text-white/85 sm:text-[17px]">
-              Pick a career track, flip interactive concept cards, or scan your resume to
-              uncover gaps backed by the best free learning sites on the web.
+              Paste a real job posting or pick a track, see the exact resume lines behind
+              every score, and close gaps with free resources and proof projects.
             </p>
 
-            {/* Primary Pop CTAs */}
+            {/* Primary Pop CTAs — including instant "Use Sample Resume" */}
             <div className="mt-7 flex flex-wrap items-center gap-3">
               <button
-                id="hero-open-quiz"
+                id="hero-use-sample"
                 type="button"
-                onClick={onOpenQuiz}
+                onClick={onLoadSample}
                 className="btn-tactile inline-flex h-12 items-center gap-2 rounded-2xl bg-[#F25C3B] px-6 text-sm font-bold text-white shadow-lg shadow-[#F25C3B]/25 hover:bg-[#DC4828]"
               >
                 <Sparkles className="h-4.5 w-4.5" />
-                Flashcards
-              </button>
-
-              <button
-                id="hero-concept-quiz"
-                type="button"
-                onClick={onOpenConceptQuiz}
-                className="btn-tactile inline-flex h-12 items-center gap-2 rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white shadow-lg shadow-[#059669]/25 hover:bg-[#047857]"
-              >
-                Concept Quiz
+                Use Sample Resume
               </button>
 
               <button
                 id="hero-scan-resume"
                 type="button"
                 onClick={() => onNavigate('analyze')}
+                className="btn-tactile inline-flex h-12 items-center gap-2 rounded-2xl bg-[#059669] px-5 text-sm font-bold text-white shadow-lg shadow-[#059669]/25 hover:bg-[#047857]"
+              >
+                <FileSearch className="h-4 w-4" />
+                Paste JD / Upload Resume
+              </button>
+
+              <button
+                id="hero-concept-quiz"
+                type="button"
+                onClick={onOpenConceptQuiz}
                 className="btn-tactile inline-flex h-12 items-center gap-2 rounded-2xl border border-white/30 bg-white/12 px-5 text-sm font-semibold text-white backdrop-blur-md hover:bg-white/22"
               >
-                <FileSearch className="h-4 w-4 text-[#34D399]" />
-                Scan Resume
+                Concept Quiz
               </button>
 
               <button
@@ -188,7 +197,6 @@ export default function RadarView({
               </button>
             </div>
 
-            {/* Quick interactive track chips */}
             <div className="mt-8 flex flex-wrap items-center gap-2">
               {roleOptions.slice(0, 6).map((role) => {
                 const selected = activeRole.id === role.id;
@@ -214,6 +222,202 @@ export default function RadarView({
 
       {/* Main Content Container */}
       <div className="mx-auto max-w-7xl space-y-10 px-4 py-9 sm:px-6 lg:px-8">
+        {/* Sample Preview Banner (only when user clicked "Use Sample Resume") */}
+        {isSampleResume && (
+          <div className="flex flex-col items-start justify-between gap-3 rounded-2xl border-2 border-[#FDE68A] bg-[#FFFBEB] px-5 py-3.5 sm:flex-row sm:items-center">
+            <div className="flex items-center gap-2.5 text-xs font-semibold text-[#92400E]">
+              <Sparkles className="h-4 w-4 shrink-0 text-[#F59E0B]" />
+              <span>
+                <strong>Sample preview active</strong> (Priya Nair&apos;s demo resume — not
+                saved to your cloud history). Upload your own resume anytime!
+              </span>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onNavigate('analyze')}
+                className="rounded-xl bg-[#0C261D] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#059669]"
+              >
+                Upload Mine
+              </button>
+              <button
+                type="button"
+                onClick={onClearResume}
+                className="inline-flex items-center gap-1 rounded-xl border border-[#F59E0B]/40 bg-white px-3 py-1.5 text-xs font-bold text-[#92400E] hover:bg-[#FEF3C7]"
+              >
+                <Trash2 className="h-3 w-3" />
+                Clear
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Live Radar & Transparent Score Explanation Panel */}
+        {hasData && (
+          <section className="editorial-card overflow-hidden p-6">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+              <div className="flex flex-col justify-between lg:col-span-5">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ECFDF5] px-3 py-1 text-xs font-bold text-[#047857]">
+                    <Check className="h-3.5 w-3.5" />
+                    {isSampleResume ? 'Sample Breakdown' : 'Live Progress'} ·{' '}
+                    {activeRole.shortTitle || activeRole.title}
+                  </span>
+                  <div className="mt-4 flex items-baseline gap-2.5">
+                    <span className="text-5xl font-extrabold tracking-tight text-[#0C261D] tabular-nums">
+                      {metrics.score}%
+                    </span>
+                    <span className="text-sm font-bold text-[#059669] tabular-nums">
+                      {metrics.earnedWeight}/{metrics.totalWeight} weighted pts
+                    </span>
+                  </div>
+                  <p className="mt-2 text-sm text-[#54655B]">
+                    {metrics.counts.matched} matched · {metrics.counts.partial} partial ·{' '}
+                    {metrics.counts.missing} missing
+                  </p>
+                  <p className="mt-1.5 text-xs text-[#6A7B70]">
+                    Scoring: Critical = 3 pts · High = 2 pts · Medium = 1 pt (Partial earns 50%).
+                  </p>
+                </div>
+
+                <div className="mt-5 flex flex-wrap gap-2">
+                  <button
+                    id="radar-explain-toggle"
+                    type="button"
+                    onClick={() => setShowExplainDrawer((v) => !v)}
+                    className="btn-tactile inline-flex items-center gap-1.5 rounded-xl bg-[#0C261D] px-4 py-2 text-xs font-bold text-white hover:bg-[#059669]"
+                  >
+                    <HelpCircle className="h-3.5 w-3.5 text-[#34D399]" />
+                    {showExplainDrawer ? 'Hide Score Evidence' : 'Explain This Score'}
+                    {showExplainDrawer ? (
+                      <ChevronUp className="h-3.5 w-3.5" />
+                    ) : (
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onOpenQuiz}
+                    className="btn-tactile inline-flex items-center gap-1.5 rounded-xl bg-[#F25C3B] px-4 py-2 text-xs font-bold text-white hover:bg-[#DC4828]"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    Flashcards
+                  </button>
+                  {hasAnyOverride && (
+                    <button
+                      type="button"
+                      onClick={onResetOverrides}
+                      className="inline-flex items-center gap-1 rounded-xl border border-[#DDE3DC] bg-white px-3 py-2 text-xs font-semibold text-[#55665C] hover:bg-[#F5F7F4]"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Reset
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="h-[260px] w-full lg:col-span-7">
+                <ResponsiveContainer width="100%" height="100%">
+                  <RadarChart cx="50%" cy="52%" outerRadius="74%" data={metrics.radarData}>
+                    <PolarGrid stroke="#DFE5DE" />
+                    <PolarAngleAxis
+                      dataKey="shortCategory"
+                      tick={{ fill: '#1A2E25', fontSize: 12, fontWeight: 600 }}
+                    />
+                    <PolarRadiusAxis
+                      angle={30}
+                      domain={[0, 100]}
+                      tickCount={5}
+                      tick={{ fill: '#7B8A80', fontSize: 10 }}
+                      axisLine={false}
+                    />
+                    <RechartsRadar
+                      name="Target"
+                      dataKey="required"
+                      stroke="#F59E0B"
+                      strokeWidth={1.5}
+                      strokeDasharray="4 4"
+                      fill="#FEF3C7"
+                      fillOpacity={0.25}
+                    />
+                    <RechartsRadar
+                      name="Current"
+                      dataKey="current"
+                      stroke="#059669"
+                      strokeWidth={2.5}
+                      fill="#10B981"
+                      fillOpacity={0.35}
+                      dot={{ r: 4, fill: '#059669', stroke: '#FFFFFF', strokeWidth: 2 }}
+                    />
+                    <Tooltip content={<RadarTooltip />} />
+                  </RadarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            {/* Expandable "Explain This Score" Evidence Table */}
+            {showExplainDrawer && (
+              <div className="mt-6 border-t border-[#E5E8E3] pt-5">
+                <h3 className="text-sm font-bold text-[#0C261D]">
+                  Line-by-Line Score Evidence
+                </h3>
+                <p className="mt-0.5 text-xs text-[#5B6B60]">
+                  Every rating below links directly to the resume line that earned credit — or shows the missing keywords.
+                </p>
+
+                <div className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                  {metrics.items.map((skill) => {
+                    const isMatched = skill.status === 'matched';
+                    const isPartial = skill.status === 'partial';
+                    return (
+                      <div
+                        key={skill.id}
+                        className={`rounded-xl border p-3 text-xs ${
+                          isMatched
+                            ? 'border-[#A7F3D0] bg-[#F7FEF9]'
+                            : isPartial
+                              ? 'border-[#FDE68A] bg-[#FFFDF2]'
+                              : 'border-[#FBC9BE] bg-[#FFF7F5]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-[#0C261D]">
+                            {skill.name}{' '}
+                            <span className="font-medium text-[#647569]">
+                              ({skill.weight})
+                            </span>
+                          </span>
+                          <span className="shrink-0 font-extrabold text-[#0C261D] tabular-nums">
+                            +{skill.earnedPoints}/{skill.maxPoints} pts
+                          </span>
+                        </div>
+                        {skill.isOverridden ? (
+                          <p className="mt-1 text-[11px] font-semibold text-[#0D9488]">
+                            Manually updated by you ({isMatched ? 'Learned' : isPartial ? 'Reviewing' : 'To Learn'}).
+                          </p>
+                        ) : skill.evidenceLines?.length > 0 ? (
+                          <p className="mt-1.5 flex items-start gap-1.5 rounded-lg bg-white/90 px-2 py-1 text-[11px] text-[#3B4E42]">
+                            <Quote className="mt-0.5 h-3 w-3 shrink-0 text-[#059669]" />
+                            <span>
+                              <strong>Line {skill.evidenceLines[0].lineNumber}:</strong>{' '}
+                              “{skill.evidenceLines[0].text}”
+                            </span>
+                          </p>
+                        ) : (
+                          <p className="mt-1 flex items-start gap-1 text-[11px] text-[#9A2E17]">
+                            <AlertCircle className="mt-0.5 h-3 w-3 shrink-0" />
+                            {skill.missingHint || 'Not detected in resume.'}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </section>
+        )}
+
         {/* Interactive Track Explorer Grid */}
         <section>
           <div className="flex flex-wrap items-end justify-between gap-3">
@@ -222,7 +426,7 @@ export default function RadarView({
                 Pick Your Learning Track
               </h2>
               <p className="mt-1 text-sm text-[#56665C]">
-                Select any role to switch the interactive checklist, flashcards, and roadmap.
+                Select a preset role or paste your own real job posting in Analyze.
               </p>
             </div>
             <button
@@ -250,9 +454,7 @@ export default function RadarView({
                   key={role.id}
                   type="button"
                   onClick={() => onSelectRole(role.id)}
-                  style={{
-                    borderColor: selected ? meta.accent : undefined,
-                  }}
+                  style={{ borderColor: selected ? meta.accent : undefined }}
                   className={`group flex flex-col items-start rounded-2xl border-2 bg-white p-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-md ${
                     selected ? 'shadow-md' : 'border-[#E5E8E3]'
                   }`}
@@ -278,90 +480,7 @@ export default function RadarView({
           </div>
         </section>
 
-        {/* Live Radar Panel (only shows chart when user has real ratings or a scan!) */}
-        {hasData && (
-          <section className="editorial-card grid grid-cols-1 gap-6 p-6 lg:grid-cols-12">
-            <div className="flex flex-col justify-between lg:col-span-5">
-              <div>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ECFDF5] px-3 py-1 text-xs font-bold text-[#047857]">
-                  <Check className="h-3.5 w-3.5" />
-                  Live Progress · {activeRole.shortTitle || activeRole.title}
-                </span>
-                <div className="mt-4 flex items-baseline gap-2">
-                  <span className="text-5xl font-extrabold tracking-tight text-[#0C261D] tabular-nums">
-                    {metrics.score}%
-                  </span>
-                  <span className="text-sm font-semibold text-[#5A6C60]">readiness</span>
-                </div>
-                <p className="mt-2 text-sm text-[#54655B]">
-                  {metrics.counts.matched} learned · {metrics.counts.partial} reviewing ·{' '}
-                  {metrics.counts.missing} to learn
-                </p>
-              </div>
-
-              <div className="mt-5 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={onOpenQuiz}
-                  className="btn-tactile inline-flex items-center gap-1.5 rounded-xl bg-[#F25C3B] px-4 py-2 text-xs font-bold text-white hover:bg-[#DC4828]"
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  Continue Skill Check
-                </button>
-                {hasAnyOverride && (
-                  <button
-                    type="button"
-                    onClick={onResetOverrides}
-                    className="inline-flex items-center gap-1 rounded-xl border border-[#DDE3DC] bg-white px-3 py-2 text-xs font-semibold text-[#55665C] hover:bg-[#F5F7F4]"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    Reset
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="h-[250px] w-full lg:col-span-7">
-              <ResponsiveContainer width="100%" height="100%">
-                <RadarChart cx="50%" cy="52%" outerRadius="74%" data={metrics.radarData}>
-                  <PolarGrid stroke="#DFE5DE" />
-                  <PolarAngleAxis
-                    dataKey="shortCategory"
-                    tick={{ fill: '#1A2E25', fontSize: 12, fontWeight: 600 }}
-                  />
-                  <PolarRadiusAxis
-                    angle={30}
-                    domain={[0, 100]}
-                    tickCount={5}
-                    tick={{ fill: '#7B8A80', fontSize: 10 }}
-                    axisLine={false}
-                  />
-                  <RechartsRadar
-                    name="Target"
-                    dataKey="required"
-                    stroke="#F59E0B"
-                    strokeWidth={1.5}
-                    strokeDasharray="4 4"
-                    fill="#FEF3C7"
-                    fillOpacity={0.25}
-                  />
-                  <RechartsRadar
-                    name="Current"
-                    dataKey="current"
-                    stroke="#059669"
-                    strokeWidth={2.5}
-                    fill="#10B981"
-                    fillOpacity={0.35}
-                    dot={{ r: 4, fill: '#059669', stroke: '#FFFFFF', strokeWidth: 2 }}
-                  />
-                  <Tooltip content={<RadarTooltip />} />
-                </RadarChart>
-              </ResponsiveContainer>
-            </div>
-          </section>
-        )}
-
-        {/* Interactive Skill Cards Grid */}
+        {/* Interactive Skill Cards Grid with inline line evidence when resume exists */}
         <section>
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
             <div>
@@ -369,7 +488,9 @@ export default function RadarView({
                 {activeRole.title} Skills
               </h2>
               <p className="mt-1 text-sm text-[#56665C]">
-                Tap to track what you know or jump straight to official guides.
+                {hasResume
+                  ? 'Each card cites the resume line that earned points or shows what is missing.'
+                  : 'Tap to track what you know or jump straight to official guides.'}
               </p>
             </div>
 
@@ -413,11 +534,13 @@ export default function RadarView({
                       >
                         {skill.category}
                       </span>
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#4B5D52]">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#4B5D52] tabular-nums">
                         <span
                           className={`h-2 w-2 rounded-full ${PRIORITY_DOTS[skill.weight]}`}
                         />
-                        {skill.weight}
+                        {hasData
+                          ? `+${skill.earnedPoints}/${skill.maxPoints} pts`
+                          : skill.weight}
                       </span>
                     </div>
 
@@ -427,6 +550,26 @@ export default function RadarView({
                     <p className="mt-1 text-[12.5px] leading-relaxed text-[#526258]">
                       {skill.description}
                     </p>
+
+                    {/* Show actual resume line evidence or missing hint right on the card */}
+                    {hasResume && !skill.isOverridden && (
+                      <div
+                        className={`mt-2.5 rounded-lg px-2.5 py-1.5 text-[11px] leading-snug ${
+                          skill.evidenceLines?.length > 0
+                            ? 'bg-[#ECFDF5]/80 text-[#065F46]'
+                            : 'bg-[#FFF0EC] text-[#9A2E17]'
+                        }`}
+                      >
+                        {skill.evidenceLines?.length > 0 ? (
+                          <span>
+                            <strong>L{skill.evidenceLines[0].lineNumber}:</strong> “
+                            {skill.evidenceLines[0].text}”
+                          </span>
+                        ) : (
+                          <span>{skill.missingHint}</span>
+                        )}
+                      </div>
+                    )}
 
                     {skill.resources?.[0] && (
                       <a

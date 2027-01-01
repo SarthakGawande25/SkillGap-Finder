@@ -1193,3 +1193,117 @@ export const PLATFORM_CATEGORIES = [
   'Cybersecurity',
   'Interactive Practice',
 ];
+
+/**
+ * Self-paced curriculum study time estimates (hours) per skill.
+ * Used purely for roadmap planning guidance — not user analytics.
+ */
+export const SKILL_STUDY_HOURS = {
+  html: 6,
+  css: 10,
+  javascript: 18,
+  typescript: 12,
+  python: 16,
+  java: 20,
+  cpp: 24,
+  c_lang: 16,
+  sql: 12,
+  bash: 8,
+  react: 16,
+  nextjs: 12,
+  state_mgmt: 8,
+  nodejs: 14,
+  spring_boot: 18,
+  maven_gradle: 6,
+  jpa_hibernate: 10,
+  junit: 8,
+  postgresql: 10,
+  mongodb: 8,
+  redis: 8,
+  testing: 10,
+  numpy_pandas: 14,
+  scikit_learn: 14,
+  pytorch_tf: 20,
+  data_viz: 8,
+  jupyter_mlflow: 6,
+  docker: 12,
+  kubernetes: 18,
+  terraform: 12,
+  cloud_platform: 16,
+  cmake_build: 10,
+  debugging_perf: 10,
+  wireshark_nmap: 10,
+  burp_owasp: 12,
+  siem_logging: 12,
+  dsa: 28,
+  oop: 12,
+  web_perf_a11y: 10,
+  browser_http: 8,
+  rest_api: 10,
+  dbms: 12,
+  stats_prob: 18,
+  linear_algebra: 16,
+  os_internals: 18,
+  concurrency: 16,
+  networking: 14,
+  comp_arch: 16,
+  owasp_top10: 14,
+  cryptography: 12,
+  git: 6,
+  cicd: 10,
+  monitoring: 10,
+  system_design: 16,
+  mlops_deploy: 10,
+  incident_response: 12,
+  threat_modeling: 8,
+  agile_code_review: 5,
+  security_basics: 6,
+};
+
+/**
+ * Sample student resume for instant one-click "Use Sample Resume" preview.
+ * Never persisted to the cloud database unless the user explicitly signs in and saves.
+ */
+export const SAMPLE_RESUME = `Priya Nair
+B.Tech Computer Science (Final Year)
+priya.nair@example.edu | github.com/priyanair
+
+SUMMARY
+Final-year CS student building full-stack web applications with React, Node.js, and SQL databases.
+
+TECHNICAL SKILLS
+Languages: JavaScript (ES6+), HTML5, CSS3, SQL, Python
+Frameworks: React, Express, Node.js, Tailwind CSS
+Databases & Tools: MySQL, MongoDB, Git, GitHub, Postman
+Coursework: Data Structures & Algorithms (DSA), OOP, Operating Systems, Computer Networks
+
+PROJECTS
+StudyTrack — Task & Course Planner
+• Built a responsive React frontend with reusable hooks, semantic HTML, and accessible keyboard navigation.
+• Created REST API endpoints in Node.js and Express connected to a MySQL database with JWT authentication.
+• Managed feature branches and pull requests using Git and GitHub workflows.
+
+AlgoSketch — Sorting Visualizer
+• Implemented interactive visualizations of Merge Sort, Quick Sort, and BFS/DFS graph traversal in JavaScript.
+• Documented time and space complexity trade-offs in a clean project README.
+
+EXPERIENCE
+Web Development Intern — CampusTech Club
+• Refactored legacy CSS layouts using Flexbox and CSS Grid for mobile-first screens.
+• Wrote basic unit checks and collaborated with teammates during weekly sprint code reviews.`;
+
+export const SAMPLE_JD_TITLE = 'Junior Full-Stack Software Engineer';
+
+export const SAMPLE_JD_TEXT = `We are hiring a Junior Full-Stack Software Engineer to help build our student analytics platform.
+
+Required Qualifications:
+• Strong proficiency in JavaScript (ES6+), TypeScript, and React (hooks, component architecture).
+• Solid experience building REST APIs with Node.js and Express.
+• Required: PostgreSQL schema design, SQL joins, and indexing fundamentals.
+• Proficient with Git, GitHub pull requests, and automated CI/CD pipelines (GitHub Actions).
+• Strong foundations in Data Structures & Algorithms (DSA).
+
+Preferred / Nice to Have:
+• Hands-on familiarity with Docker containers and deployment workflows.
+• Experience writing automated tests with Jest, Vitest, or Playwright.
+• Basic understanding of web security hygiene (OWASP, secrets management, authentication).`;
